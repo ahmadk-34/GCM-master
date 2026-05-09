@@ -1,0 +1,132 @@
+GCM — Global City Map
+======================
+
+Default TCP port for clients ↔ server: 5555 (override with GCM_SERVER_PORT or by passing a port after the server JAR).
+
+Adjust every cd path to your project folder. Full DB + teammate setup: README.md.
+
+MySQL: import gcm_full_dump.sql or use gcm_schema.sql; optional env GCM_DB_HOST, GCM_DB_PORT, GCM_DB_NAME, GCM_DB_USER, GCM_DB_PASS (see README).
+
+
+Output JARs (after mvn clean package -DskipTests)
+--------------------------------------------------
+
+  target\GCM-1.0-SNAPSHOT-server.jar
+  target\GCM-1.0-SNAPSHOT-client.jar
+  target\jfx\   (JavaFX modules — required for the client)
+
+Optional media seeding (needs DB): mvn exec:java — SeedMediaMain on the Maven classpath.
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ 1) ONE COMPUTER — MySQL + server + client (typical solo / your laptop)     │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  • MySQL runs on this PC (localhost). Server uses DB on localhost (default).
+
+  cmd 1 — build + server
+
+    cd "c:\Users\dania\Desktop\UNI\semester 5\SE\GCM-master"
+    mvn clean package -DskipTests
+    java -jar target\GCM-1.0-SNAPSHOT-server.jar
+
+    (Optional port: java -jar ...server.jar 6000)
+
+  cmd 2 — client (same machine → default host is localhost)
+
+    cd "c:\Users\dania\Desktop\UNI\semester 5\SE\GCM-master"
+    java --module-path target\jfx --add-modules javafx.controls,javafx.fxml -jar target\GCM-1.0-SNAPSHOT-client.jar
+
+    (Explicit localhost + port: ...client.jar localhost 5555)
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ 2) TWO COMPUTERS — server + MySQL on PC A, client only on PC B             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  PC A (runs MySQL + GCM server)
+
+    • Install/configure MySQL and import the DB here. Keep GCM_DB_* pointed at
+      localhost on A unless the DB is on another host (then use layout 3).
+
+    • Windows Firewall (or other firewall): allow inbound TCP on the port the
+      server uses (default 5555).
+
+    • Find PC A’s LAN IP (example: 192.168.1.20). Start the server on A:
+
+    cd "C:\path\to\GCM-master-on-A"
+    mvn clean package -DskipTests
+    java -jar target\GCM-1.0-SNAPSHOT-server.jar
+
+  PC B (client only)
+
+    • Copy the built client artifacts (client JAR + entire target\jfx folder),
+      or clone the project on B and run mvn there so target\ matches.
+
+    cd "C:\path\to\GCM-master-on-B"
+    java --module-path target\jfx --add-modules javafx.controls,javafx.fxml -jar target\GCM-1.0-SNAPSHOT-client.jar 192.168.1.20 5555
+
+    Replace 192.168.1.20 with PC A’s real IP; use the same port as on the server.
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ 3) THREE COMPUTERS — MySQL on PC A, GCM server on PC B, client(s) on PC C+   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  PC A — database only
+
+    • MySQL listens on the LAN (configure bind-address / firewall as needed for
+      your course network). Create gcm and user; import dump. The DB user must
+      be allowed to connect from PC B’s IP (e.g. GRANT ... TO 'gcm_user'@'B_IP'
+      or 'gcm_user'@'%' for a simple lab setup — course policy may vary).
+
+  PC B — application server (no need to run MySQL)
+
+    Before starting the server, point JDBC at the DB machine (cmd example):
+
+    set GCM_DB_HOST=192.168.1.10
+    set GCM_DB_PORT=3306
+    set GCM_DB_NAME=gcm
+    set GCM_DB_USER=gcm_user
+    set GCM_DB_PASS=StrongPass123!
+
+    cd "C:\path\to\GCM-master-on-B"
+    mvn clean package -DskipTests
+    java -jar target\GCM-1.0-SNAPSHOT-server.jar
+
+    • Open firewall on B for inbound TCP 5555 (default).
+
+  PC C — client
+
+    java --module-path target\jfx --add-modules javafx.controls,javafx.fxml -jar target\GCM-1.0-SNAPSHOT-client.jar 192.168.1.30 5555
+
+    Use PC B’s LAN IP (example 192.168.1.30) and the server’s port.
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ 4) MULTIPLE CLIENTS — one server handles many JavaFX clients               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  • Start exactly one GCM server (on the machine that can reach MySQL).
+  • On each student PC, run the same client command; only the path folder may differ.
+
+    java --module-path target\jfx --add-modules javafx.controls,javafx.fxml -jar target\GCM-1.0-SNAPSHOT-client.jar <SERVER_IP> 5555
+
+  • All clients use the same SERVER_IP and port. No extra server instances needed
+    unless you intentionally run separate environments.
+
+  • Optional: set GCM_SERVER_HOST and GCM_SERVER_PORT on each client machine instead
+    of passing host/port after the JAR (see common.GcmConnectionSettings).
+
+
+Client args reminder
+--------------------
+
+  ...client.jar [host] [port]
+  Defaults: host localhost, port 5555 (or from GCM_SERVER_HOST / GCM_SERVER_PORT env).
+
+Server args reminder
+--------------------
+
+  ...server.jar [listenPort]
+  Default 5555 (or GCM_SERVER_PORT env).

@@ -1,0 +1,28 @@
+GCM — test / demo users (from gcm_full_dump.sql)
+=================================================
+
+Use these to log in from the JavaFX client (username + password).
+
+Do not share this file outside your group; it contains login credentials.
+
+id | username          | password    | role              | email                      | name / notes
+---|-------------------|-------------|-------------------|----------------------------|---------------------------
+ 1 | admin             | 1234        | COMPANY_MANAGER   | admin@gcm.com              | Admin Manager, EMP001
+ 2 | content_mgr       | 1234        | CONTENT_MANAGER   | cmgr@gcm.com               | Content Manager, EMP002
+ 3 | editor1           | 1234        | CONTENT_EMPLOYEE  | editor1@gcm.com            | John Editor, EMP003
+ 4 | editor2           | 1234        | CONTENT_EMPLOYEE  | editor2@gcm.com            | Jane Editor, EMP004
+ 5 | customer1         | 1234        | CUSTOMER          | cust1@example.com          | Alice Smith
+ 6 | customer2         | 1234        | CUSTOMER          | cust2@example.com          | Bob Johnson
+ 7 | dania             | 1234        | CUSTOMER          | dania@example.com          | Dania User
+ 8 | dan               | Dan@100402  | CUSTOMER          | daniamahajna2002@gmail.com | Dania Mahajne
+ 9 | yosef_shnaa       | 1234        | CUSTOMER          | yosef.shnaa@example.com    | Yosef Shnaa
+10 | raghdan_saaida    | 1234        | CUSTOMER          | raghdan.saaida@example.com | Raghdan Saaida
+11 | rawey_sliman      | 1234        | CUSTOMER          | rawey.sliman@example.com   | Rawey Sliman
+12 | ahmad_nabel       | 1234        | CUSTOMER          | ahmad.nabel@example.com    | Ahmad Nabel
+13 | ruslan_mahameed   | 1234        | CUSTOMER          | ruslan.mahameed@example.com| Ruslan Mahameed
+
+After you import a newer dump, refresh this file from MySQL if needed:
+
+  mysql -u gcm_user -p -e "SELECT id, username, email, password, role FROM gcm.users ORDER BY id;"
+
+(MySQL user must have SELECT on gcm.)
