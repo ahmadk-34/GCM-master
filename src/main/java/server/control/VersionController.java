@@ -50,6 +50,7 @@ public class VersionController {
 
     public void approveVersion(int versionId, int approvedBy) {
         versionRepo.approveVersion(versionId, approvedBy);
+        notifRepo.markReadByTypeAndRef("PENDING_VERSION_APPROVAL", "VERSION", versionId);
 
         // In-app notification for active purchasers of this city
         try (EntityManager em = JPAUtil.createEntityManager()) {
@@ -71,6 +72,7 @@ public class VersionController {
 
     public void rejectVersion(int versionId, String reason) {
         versionRepo.rejectVersion(versionId, reason);
+        notifRepo.markReadByTypeAndRef("PENDING_VERSION_APPROVAL", "VERSION", versionId);
     }
 
     public VersionDetailDTO getVersionDetail(int versionId) {

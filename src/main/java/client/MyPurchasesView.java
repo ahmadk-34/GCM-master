@@ -61,6 +61,12 @@ public class MyPurchasesView {
             controller.requestPurchaseHistory();
         });
 
+        controller.addListener("MY_PURCHASES", MessageType.CANCEL_SUBSCRIPTION, resp -> {
+            javafx.stage.Window w = purchasePane.getScene() != null ? purchasePane.getScene().getWindow() : null;
+            Toast.show(w, resp.isSuccess() ? resp.getMessage() : resp.getMessage(), resp.isSuccess());
+            controller.requestPurchaseHistory();
+        });
+
         for (MessageType mt : new MessageType[]{
                 MessageType.PURCHASE_ONE_TIME, MessageType.PURCHASE_SUBSCRIPTION}) {
             controller.addListener("MY_PURCHASES", mt, resp -> {
@@ -93,9 +99,15 @@ public class MyPurchasesView {
             Label price = new Label(String.format("Paid: $%.2f", p.getPricePaid()));
             price.setStyle("-fx-text-fill: #2563eb;");
 
-            Label statusLabel = new Label(p.isActive() ? "ACTIVE" : "EXPIRED");
+            String statusText = p.isActive()
+                    ? (p.isCancelled() ? "ACTIVE (CANCELLED)" : "ACTIVE")
+                    : "EXPIRED";
+            Label statusLabel = new Label(statusText);
             statusLabel.setStyle(p.isActive() ? "-fx-text-fill: #16a34a; -fx-font-weight: bold;" :
                     "-fx-text-fill: #dc2626;");
+            if (p.isActive() && p.isCancelled()) {
+                statusLabel.setStyle("-fx-text-fill: #6b7280; -fx-font-weight: bold;");
+            }
 
             card.getChildren().addAll(cityName, type, date, price, statusLabel);
 
@@ -126,11 +138,35 @@ public class MyPurchasesView {
                     } catch (Exception ignored) {}
                 }
 
-                if (p.isActive()) {
+                if (p.isCancelled()) {
+                    Label cancelled = new Label("Cancelled — access until " + p.getExpiryDate());
+                    cancelled.setStyle("-fx-text-fill: #6b7280; -fx-font-size: 12px;");
+                    card.getChildren().add(cancelled);
+                }
+
+                if (p.isActive() && !p.isCancelled()) {
+                    HBox actions = new HBox(8);
                     Button renewBtn = new Button("Renew (10% discount)");
                     renewBtn.getStyleClass().add("primary-btn");
                     renewBtn.setOnAction(e -> controller.renewSubscription(p.getId()));
-                    card.getChildren().add(renewBtn);
+
+                    Button cancelBtn = new Button("Cancel");
+                    cancelBtn.getStyleClass().add("secondary-btn");
+                    cancelBtn.setOnAction(e -> {
+                        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+                        confirm.setTitle("Cancel subscription");
+                        confirm.setHeaderText("Cancel subscription for " + p.getCityName() + "?");
+                        confirm.setContentText(
+                                "You will keep access until " + p.getExpiryDate()
+                                        + ". Renewal will not be available for this term.");
+                        confirm.showAndWait().ifPresent(btn -> {
+                            if (btn == ButtonType.OK) {
+                                controller.cancelSubscription(p.getId());
+                            }
+                        });
+                    });
+                    actions.getChildren().addAll(renewBtn, cancelBtn);
+                    card.getChildren().add(actions);
                 }
             }
 

@@ -6,20 +6,43 @@ Use this after you unzip the project folder (and the database dump file, if incl
 
 ## Teammates — simple checklist (do in this order)
 
-1. **Install** JDK 21, Maven, and MySQL 8. Make sure the MySQL **service is running**.
+1. **Install** JDK 21+ (21 recommended), Maven, and MySQL 8+. Make sure the MySQL **service is running**.
 2. **Unzip** the project. Put **`gcm_full_dump.sql`** in the same folder as `README.md` (or know where it is).
-3. Open **Command Prompt**, go to that folder, e.g. `cd /d "C:\path\to\GCM-master"`.
-4. **Import the database** as root (if `mysql` is not recognized, use the full path to `mysql.exe`, usually under `C:\Program Files\MySQL\MySQL Server 8.0\bin\`):
+3. **Import the database** as root (see **Windows** or **macOS** below).
+4. **Create the app database user** — run the SQL in **section 1** (`gcm_user` / `StrongPass123!`) if the dump did not already create it.
+5. Before starting the server, if you already imported full data: set `GCM_SKIP_EUROPEAN_SEED=true` (see platform examples below).
+6. **Build and run** — use **`scripts/`** helpers or the manual commands in **section 4** and **`RUN.txt`**.
 
-   ```bat
-   mysql -u root -p < gcm_full_dump.sql
-   ```
+The project builds **native JavaFX libraries for the OS where you run `mvn package`** (Mac Apple Silicon → `mac-aarch64`, Windows → `win`). Teammates on another OS must run `mvn package` (or `scripts/build`) on their own machine — do not copy only `target/jfx` from a different platform.
 
-5. **Create the app database user** — connect to MySQL as root (Workbench or `mysql -u root -p`) and run the SQL in **section 1** below (`gcm_user` / `StrongPass123!`).
+### Windows (Command Prompt)
 
-6. Before starting the server, if you already imported full data: `set GCM_SKIP_EUROPEAN_SEED=true`
+```bat
+cd C:\path\to\GCM-master
+mysql -u root -p < gcm_full_dump.sql
+set GCM_SKIP_EUROPEAN_SEED=true
+scripts\build.bat
+scripts\run-server.bat
+```
 
-7. **Build and run:** `mvn clean package -DskipTests`, then start the **server** JAR in one window and the **client** JAR in another — same commands as **section 4** below (and `RUN.txt`).
+Second window: `scripts\run-client.bat`
+
+### macOS (Terminal)
+
+```bash
+cd ~/Desktop/GCM-master
+# Start MySQL (Oracle installer example; or use MySQL Workbench / brew services):
+# sudo /usr/local/mysql/support-files/mysql.server start
+
+chmod +x scripts/*.sh
+./scripts/setup-db-macos.sh    # imports gcm_full_dump.sql + creates gcm_user
+export GCM_SKIP_EUROPEAN_SEED=true
+./scripts/build.sh
+./scripts/run-server.sh        # terminal 1
+./scripts/run-client.sh        # terminal 2
+```
+
+If `mysql` is not on your PATH, the scripts look under `/usr/local/mysql*/bin` and Homebrew.
 
 The sections below spell out the same things with options and troubleshooting.
 
@@ -92,9 +115,13 @@ If you **do not** import a dump: create `gcm` from **`gcm_schema.sql`** and the 
 
 ## 4. Build and run
 
-Use **two** terminals. Fix the `cd` path to wherever you unzipped the project.
+Use **two** terminals. Fix the path to wherever you unzipped the project.
+
+**Cross-platform scripts** (recommended): `scripts/build.sh` / `scripts/run-server.sh` / `scripts/run-client.sh` on macOS and Linux; `scripts\build.bat` etc. on Windows.
 
 ### Terminal 1 — build and server
+
+**Windows:**
 
 ```bat
 cd "C:\path\to\GCM-master"
@@ -102,16 +129,31 @@ mvn clean package -DskipTests
 java -jar target\GCM-1.0-SNAPSHOT-server.jar
 ```
 
-Optional port: `java -jar target\GCM-1.0-SNAPSHOT-server.jar 6000`
+**macOS / Linux:**
+
+```bash
+cd "/path/to/GCM-master"
+./scripts/build.sh
+./scripts/run-server.sh
+```
+
+Optional port: pass `6000` after the script, or `java -jar target/GCM-1.0-SNAPSHOT-server.jar 6000`.
 
 ### Terminal 2 — client
 
+**Windows:**
+
 ```bat
-cd "C:\path\to\GCM-master"
 java --module-path target\jfx --add-modules javafx.controls,javafx.fxml -jar target\GCM-1.0-SNAPSHOT-client.jar
 ```
 
-Optional remote server: `...client.jar 192.168.x.x 5555` (use the host and port where the server listens).
+**macOS / Linux:**
+
+```bash
+./scripts/run-client.sh
+```
+
+Optional remote server: `...client.jar 192.168.x.x 5555` or `./scripts/run-client.sh 192.168.x.x 5555`.
 
 More detail is in **`RUN.txt`**.
 

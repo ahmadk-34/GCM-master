@@ -45,8 +45,17 @@ public class EditCityView {
             controller.updateCity(city.getId(), name, descField.getText().trim());
         });
 
-        controller.addListener("EDIT_CITY", MessageType.UPDATE_CITY, resp ->
-                status.setText(resp.getMessage()));
+        controller.addListener("EDIT_CITY", MessageType.UPDATE_CITY, resp -> {
+            if (resp.isSuccess()) {
+                String msg = resp.getMessage() != null ? resp.getMessage() : "City saved.";
+                controller.refreshCityHub(city.getId());
+                javafx.stage.Window w = saveBtn.getScene() != null ? saveBtn.getScene().getWindow() : null;
+                nav.back();
+                Toast.show(w, msg, true);
+            } else {
+                status.setText(resp.getMessage());
+            }
+        });
         controller.setOnStatus("EDIT_CITY", status::setText);
 
         VBox form = new VBox(12, title, status,

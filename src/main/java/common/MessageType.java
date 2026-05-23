@@ -80,6 +80,7 @@ public enum MessageType {
     PURCHASE_ONE_TIME,
     PURCHASE_SUBSCRIPTION,
     RENEW_SUBSCRIPTION,
+    CANCEL_SUBSCRIPTION,
     GET_PURCHASE_HISTORY,
     GET_MY_PURCHASES,
 
@@ -118,5 +119,9 @@ public enum MessageType {
 
     // ── Notifications ──
     GET_NOTIFICATIONS,
-    MARK_NOTIFICATION_READ
+    MARK_NOTIFICATION_READ,
+    MARK_NOTIFICATIONS_READ,
+
+    /** Company manager: run subscription reminders + expiry deactivation (demo). */
+    RUN_DAILY_MAINTENANCE
 }

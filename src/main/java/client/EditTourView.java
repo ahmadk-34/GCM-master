@@ -98,8 +98,17 @@ public class EditTourView {
             if (resp.isSuccess()) availablePois.setAll(resp.<List<PointOfInterest>>getDataAs());
         });
 
-        controller.addListener("EDIT_TOUR", MessageType.UPDATE_TOUR, resp ->
-                status.setText(resp.getMessage()));
+        controller.addListener("EDIT_TOUR", MessageType.UPDATE_TOUR, resp -> {
+            if (resp.isSuccess()) {
+                String msg = resp.getMessage() != null ? resp.getMessage() : "Tour saved.";
+                controller.refreshCityHub(tour.getCityId());
+                javafx.stage.Window w = saveBtn.getScene() != null ? saveBtn.getScene().getWindow() : null;
+                nav.back();
+                Toast.show(w, msg, true);
+            } else {
+                status.setText(resp.getMessage());
+            }
+        });
 
         controller.setOnStatus("EDIT_TOUR", status::setText);
         controller.requestPoisByCity(tour.getCityId());

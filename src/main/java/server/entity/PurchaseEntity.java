@@ -48,6 +48,10 @@ public class PurchaseEntity {
     @Column(name = "expiry_reminder_sent", nullable = false)
     private Boolean expiryReminderSent = false;
 
+    /** SUBSCRIPTION: customer cancelled auto-renewal; access stays active until {@link #expiryDate}. */
+    @Column(name = "cancelled", nullable = false)
+    private Boolean cancelled = false;
+
     public PurchaseEntity() {}
 
     // ── getters ──
@@ -62,6 +66,7 @@ public class PurchaseEntity {
     public Boolean getActive()              { return active; }
     public Boolean getOneTimeDownloadUsed() { return oneTimeDownloadUsed; }
     public Boolean getExpiryReminderSent() { return expiryReminderSent; }
+    public Boolean getCancelled()             { return cancelled; }
 
     // ── setters ──
     public void setId(Integer id)                         { this.id = id; }
@@ -75,4 +80,5 @@ public class PurchaseEntity {
     public void setActive(Boolean active)                 { this.active = active; }
     public void setOneTimeDownloadUsed(Boolean u)         { this.oneTimeDownloadUsed = u; }
     public void setExpiryReminderSent(Boolean expiryReminderSent) { this.expiryReminderSent = expiryReminderSent; }
+    public void setCancelled(Boolean cancelled)                     { this.cancelled = cancelled; }
 }

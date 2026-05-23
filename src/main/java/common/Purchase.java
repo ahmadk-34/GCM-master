@@ -7,7 +7,7 @@ import java.io.Serializable;
  * DTO for a customer purchase (one-time or subscription).
  */
 public class Purchase implements Serializable {
-    @Serial private static final long serialVersionUID = 2L;
+    @Serial private static final long serialVersionUID = 3L;
 
     private int id;
     private int customerId;
@@ -23,6 +23,8 @@ public class Purchase implements Serializable {
     private boolean oneTimeDownloadConsumed;
     /** Whether the city is approved for customers (false = draft; hide from “My purchases” for customers). */
     private boolean cityApproved = true;
+    /** SUBSCRIPTION: cancelled; no renewal, access until {@link #expiryDate}. */
+    private boolean cancelled;
 
     public Purchase() {}
 
@@ -30,7 +32,7 @@ public class Purchase implements Serializable {
                     String purchaseType, String purchaseDate, String expiryDate,
                     int versionAtPurchase, double pricePaid, boolean active) {
         this(id, customerId, cityId, cityName, purchaseType, purchaseDate, expiryDate,
-                versionAtPurchase, pricePaid, active, false, true);
+                versionAtPurchase, pricePaid, active, false, true, false);
     }
 
     public Purchase(int id, int customerId, int cityId, String cityName,
@@ -38,13 +40,21 @@ public class Purchase implements Serializable {
                     int versionAtPurchase, double pricePaid, boolean active,
                     boolean oneTimeDownloadConsumed) {
         this(id, customerId, cityId, cityName, purchaseType, purchaseDate, expiryDate,
-                versionAtPurchase, pricePaid, active, oneTimeDownloadConsumed, true);
+                versionAtPurchase, pricePaid, active, oneTimeDownloadConsumed, true, false);
     }
 
     public Purchase(int id, int customerId, int cityId, String cityName,
                     String purchaseType, String purchaseDate, String expiryDate,
                     int versionAtPurchase, double pricePaid, boolean active,
                     boolean oneTimeDownloadConsumed, boolean cityApproved) {
+        this(id, customerId, cityId, cityName, purchaseType, purchaseDate, expiryDate,
+                versionAtPurchase, pricePaid, active, oneTimeDownloadConsumed, cityApproved, false);
+    }
+
+    public Purchase(int id, int customerId, int cityId, String cityName,
+                    String purchaseType, String purchaseDate, String expiryDate,
+                    int versionAtPurchase, double pricePaid, boolean active,
+                    boolean oneTimeDownloadConsumed, boolean cityApproved, boolean cancelled) {
         this.id = id;
         this.customerId = customerId;
         this.cityId = cityId;
@@ -57,6 +67,7 @@ public class Purchase implements Serializable {
         this.active = active;
         this.oneTimeDownloadConsumed = oneTimeDownloadConsumed;
         this.cityApproved = cityApproved;
+        this.cancelled = cancelled;
     }
 
     public int getId()                  { return id; }
@@ -71,6 +82,7 @@ public class Purchase implements Serializable {
     public boolean isActive()           { return active; }
     public boolean isOneTimeDownloadConsumed() { return oneTimeDownloadConsumed; }
     public boolean isCityApproved()           { return cityApproved; }
+    public boolean isCancelled()              { return cancelled; }
 
     public void setId(int id)                           { this.id = id; }
     public void setCustomerId(int customerId)           { this.customerId = customerId; }
@@ -84,6 +96,7 @@ public class Purchase implements Serializable {
     public void setActive(boolean active)               { this.active = active; }
     public void setOneTimeDownloadConsumed(boolean v)   { this.oneTimeDownloadConsumed = v; }
     public void setCityApproved(boolean cityApproved)   { this.cityApproved = cityApproved; }
+    public void setCancelled(boolean cancelled)       { this.cancelled = cancelled; }
 
     @Override
     public String toString() {

@@ -8,6 +8,9 @@ import java.util.regex.Pattern;
 /**
  * Shared “smart” customer-service logic: keyword intents, light follow-up context, and safe fallbacks.
  * Used by live chat ({@link #evaluateChat}) and ticket submission ({@link #evaluateTicket}).
+ * <p>
+ * Copy and escalation rules match what the app actually implements (no refunds in-app, no forgot-password
+ * flow, one-time access is live city content with per-map download caps, etc.).
  */
 public final class CustomerSupportBot {
 
@@ -32,11 +35,14 @@ public final class CustomerSupportBot {
      */
     public static String evaluateTicket(String subject, String message) {
         String combined = normalize(subject) + " " + normalize(message);
+        if (needsHumanAgent(combined)) {
+            return null;
+        }
         return matchIntent(combined, true);
     }
 
     /**
-     * Chat flow: always returns a non-empty reply; may suggest escalation.
+     * Chat flow: always returns a non-empty reply; may suggest escalation (persisted as OPEN).
      */
     public static BotChatResponse evaluateChat(String message, String lastTopic) {
         String norm = normalize(message);
@@ -47,11 +53,10 @@ public final class CustomerSupportBot {
                     lastTopic, false);
         }
 
-        // Greetings & small talk
         if (matchesGreeting(norm)) {
             return new BotChatResponse(
                     "Hi! I’m the **GCM virtual assistant**. I can explain one-time vs subscription purchases, "
-                            + "downloads, your account, tours & POIs, or connect you with a person. "
+                            + "downloads, your account, tours & POIs, or connect you with a person via **Support**. "
                             + "What do you need help with?",
                     "GENERAL", false);
         }
@@ -66,10 +71,13 @@ public final class CustomerSupportBot {
                     lastTopic, false);
         }
 
-        // Follow-up when we already know the topic (smarter thread)
         if (lastTopic != null && !lastTopic.isBlank()) {
             BotChatResponse follow = followUp(lastTopic, norm);
             if (follow != null) return follow;
+        }
+
+        if (needsHumanAgent(norm)) {
+            return humanEscalationReply(norm);
         }
 
         String ticketStyle = matchIntent(norm, false);
@@ -77,18 +85,69 @@ public final class CustomerSupportBot {
             return new BotChatResponse(ticketStyle, inferTopic(norm), false);
         }
 
-        // Partial / vague message — try to nudge
         if (norm.length() < 12 && !norm.contains(" ")) {
             return new BotChatResponse(
                     "I’m not sure what you mean yet. Try **help** for a list of topics, or describe your issue in a short sentence "
                             + "(e.g. “can’t download map”, “cancel subscription”).",
-                    "GENERAL", true);
+                    "GENERAL", false);
         }
 
         return new BotChatResponse(
-                "I couldn’t find a confident answer right now. I’ve automatically sent this to customer support, "
-                        + "and an agent will respond to you soon. You can track it in **Support**.",
+                "I couldn’t find a confident answer right now. I’ve queued this for customer support — "
+                        + "track it under **Support → My Requests**, and an agent can reply there.",
                 "GENERAL", true);
+    }
+
+    /** Topics that must reach the human inbox — no fabricated policy answers. */
+    static boolean needsHumanAgent(String normalizedCombined) {
+        if (hasAny(normalizedCombined, "refund", "money back", "chargeback")) {
+            return true;
+        }
+        if (hasAny(normalizedCombined, "complaint", "dispute", "unhappy", "bad service")) {
+            return true;
+        }
+        if (hasAny(normalizedCombined, "forgot", "locked account")) {
+            return true;
+        }
+        if (hasAny(normalizedCombined, "can't log", "cannot log", "cant log", "can't sign", "cannot sign")) {
+            return true;
+        }
+        if (hasAny(normalizedCombined, "password", "login", "log in", "sign in")
+                && hasAny(normalizedCombined, "can't", "cannot", "cant", "wrong", "doesn't work", "does not work",
+                "locked", "forgot", "reset")) {
+            return true;
+        }
+        if (normalizedCombined.contains("map")
+                && hasAny(normalizedCombined, "error", "wrong", "bug", "issue", "incorrect")) {
+            return true;
+        }
+        if (hasAny(normalizedCombined, "download")
+                && hasAny(normalizedCombined, "persist", "still", "not work", "doesn't work", "does not work",
+                "failed", "won't", "keeps", "cannot download", "can't download")) {
+            return true;
+        }
+        return false;
+    }
+
+    private static BotChatResponse humanEscalationReply(String norm) {
+        String topic = inferTopic(norm);
+        String body;
+        if (hasAny(norm, "refund", "money back", "chargeback")) {
+            body = "Refunds are **not processed automatically** in GCM. I’ve queued your message for an agent — "
+                    + "include your **purchase ID** (from **My Purchases**) in **Support** if you haven’t already.";
+        } else if (hasAny(norm, "password", "login", "log in", "sign in", "forgot", "locked")) {
+            body = "There is **no email reset link** in this app. If you can log in, use **Profile → Change password**. "
+                    + "Otherwise I’ve queued this for an agent — mention the **email or username** on the account.";
+        } else if (norm.contains("map") && hasAny(norm, "error", "wrong", "bug", "issue", "incorrect")) {
+            body = "Thanks for reporting a map problem. I’ve queued this for our **Support** inbox — "
+                    + "a staff member can review your details (we don’t auto-notify editors from chat alone).";
+        } else if (norm.contains("download")) {
+            body = "I’ve queued this download issue for **Support**. Meanwhile, confirm an **active** purchase for the city "
+                    + "and try logging out and back in.";
+        } else {
+            body = "I’ve queued this for customer support. Track it under **Support → My Requests**; an agent can reply there.";
+        }
+        return new BotChatResponse(body, topic, true);
     }
 
     private static boolean matchesGreeting(String norm) {
@@ -98,12 +157,12 @@ public final class CustomerSupportBot {
 
     private static String helpTopics() {
         return "**Try asking about:**\n"
-                + "• Purchases — one-time vs subscription, renewals (10% off)\n"
-                + "• Downloads — archive download limits\n"
-                + "• Maps & content — POIs, tours, new versions\n"
-                + "• Account — login, password\n"
-                + "• Refunds & complaints\n\n"
-                + "If I can’t answer clearly, I automatically send your request to customer support.";
+                + "• Purchases — one-time vs subscription, renewals (10% off), cancel in **My Purchases**\n"
+                + "• Downloads — one archive + one visit-list per map (one-time); unlimited while subscribed\n"
+                + "• Maps & content — POIs, tours, new published versions (subscriptions)\n"
+                + "• Account — login with email or username; change password in **Profile**\n"
+                + "• Refunds & complaints — queued to staff (not automatic)\n\n"
+                + "If I can’t answer clearly, I queue the chat for an agent under **Support**.";
     }
 
     private static BotChatResponse followUp(String topic, String norm) {
@@ -122,24 +181,25 @@ public final class CustomerSupportBot {
                             "SUBSCRIPTION", false);
                 }
                 if (hasAny(norm, "better", "best", "difference", "compare", "vs", "versus")) {
-                    return new BotChatResponse(
-                            "**Subscription** (up to 6 months): maps, POIs, **guided tours**, **unlimited downloads**, "
-                                    + "and **updates** while active. **One-time** is a **snapshot** (version at purchase) with **one download per map**.",
+                    return new BotChatResponse(oneTimeVsSubscriptionSummary(),
                             "SUBSCRIPTION", false);
                 }
             }
             case "DOWNLOAD" -> {
                 if (norm.contains("still") || norm.contains("not work") || norm.contains("error") || norm.contains("fail")) {
-                    return new BotChatResponse(
-                            "If download still fails: confirm you have an **active** purchase, try logging out/in, "
-                                    + "and check that your subscription hasn’t expired. "
-                                    + "If this keeps failing, I’ll forward it to a support agent.",
-                            "DOWNLOAD", true);
+                    return humanEscalationReply(norm);
                 }
             }
             default -> { }
         }
         return null;
+    }
+
+    private static String oneTimeVsSubscriptionSummary() {
+        return "**Subscription** (1–6 months): maps, POIs, **guided tours**, **unlimited** archive & visit-list downloads, "
+                + "and **new published city versions** while active.\n"
+                + "**One-time**: access while active, **one archive + one visit-list per map**, version number recorded at purchase "
+                + "(not a separate frozen app edition).";
     }
 
     private static String inferTopic(String norm) {
@@ -166,34 +226,25 @@ public final class CustomerSupportBot {
      * @param ticketMode if true, return null when no intent matches (human handling).
      */
     private static String matchIntent(String combined, boolean ticketMode) {
-        if (hasAny(combined, "refund", "money back", "chargeback")) {
-            return "Our refund policy: Refunds are available within 14 days of purchase. "
-                    + "Please contact our support team with your purchase ID.";
-        }
-
         if (hasAny(combined, "sub", "subscription") && hasAny(combined, "cancel", "unsubscribe", "stop")) {
-            return "To cancel your subscription, go to My Purchases and click 'Cancel'. "
+            return "To cancel your subscription, go to **My Purchases** and click **Cancel**. "
                     + "Your access will continue until the expiry date.";
         }
 
         if (hasAny(combined, "download", "cannot download", "can't download", "failed download", "download issue")) {
-            return "If you're having trouble downloading, please ensure you have an active purchase. "
-                    + "Try logging out and back in. If the issue persists, a representative will assist you.";
+            return "For downloads: you need an **active** purchase for that city. "
+                    + "**One-time** = one archive and one visit-list per map; **subscription** = unlimited for the term. "
+                    + "Try logging out and back in. If it still fails, submit **Support** with the city and map name.";
         }
 
         if (hasAny(combined, "password", "login", "log in", "sign in", "access", "locked account")) {
-            return "For login issues, try resetting your password. If you still can't access your account, "
-                    + "a customer service representative will contact you shortly.";
+            return "Login uses your **email or username** and password. To change a password while logged in, "
+                    + "open **Profile → Change password**. If you are locked out, submit **Support** with your account email.";
         }
 
         if (hasAny(combined, "price", "cost", "payment", "how much", "pricing")) {
-            return "For pricing and payment inquiries, please visit the city catalog for current prices. "
-                    + "Subscription renewals receive a 10% discount.";
-        }
-
-        if (combined.contains("map") && hasAny(combined, "error", "wrong", "bug", "issue", "incorrect")) {
-            return "Thank you for reporting a map issue. Our content team has been notified and "
-                    + "will review the issue. A representative may follow up for details.";
+            return "For pricing, open the city in the catalog or purchase screen for current one-time and monthly subscription prices. "
+                    + "Subscription **renewal** is **10% off** the same term length.";
         }
 
         if (hasAny(combined, "catalog", "browse cities", "list of cities", "available cities", "which cities")) {
@@ -202,13 +253,12 @@ public final class CustomerSupportBot {
         }
 
         if (hasAny(combined, "complaint", "dispute", "unhappy", "bad service", "problem with service")) {
-            return "We will log this. If you need a formal resolution, a representative will contact you. "
-                    + "Include your order or city name if you have one.";
+            return null;
         }
 
         if (hasAny(combined, "available", "can i buy", "buy city", "city available") && combined.contains("city")) {
             return "City availability depends on the catalog. Open the city page to see maps, POIs, tours, and prices. "
-                    + "Purchases are listed under My Purchases.";
+                    + "Purchases are listed under **My Purchases**.";
         }
 
         if (hasAny(combined, "tour", "poi", "point of interest", "points of interest")) {
@@ -216,23 +266,22 @@ public final class CustomerSupportBot {
                     + "(one-time or subscription).";
         }
 
-        if (hasAny(combined, "one time", "single purchase", "buy once", "one off") &&
-                !hasAny(combined, "sub", "subscription", "compare", "better", "difference", "vs", "versus")) {
-            return "A **one-time** purchase (§5.1) is a snapshot of the city’s maps and POIs at purchase time, with **tours** "
-                    + "on the city page and one archive download **per map**.";
+        if (hasAny(combined, "one time", "single purchase", "buy once", "one off")
+                && !hasAny(combined, "sub", "subscription", "compare", "better", "difference", "vs", "versus")) {
+            return "**One-time** purchase: access to the city’s maps, POIs, and tours while active; "
+                    + "we record the catalog **version number** at purchase; **one archive + one visit-list download per map**.";
         }
 
         if (hasAny(combined, "sub") && hasAny(combined, "what", "include", "offer", "contains", "benefits")) {
-            return "A **subscription** (5.2, 1–6 months): **maps, POIs, tours**, **unlimited downloads** for the term, "
-                    + "**updates** while subscribed, **in-app** reminder **3 days before** expiry, **10% renewal** discount.";
+            return "A **subscription** (1–6 months): maps, POIs, tours, **unlimited downloads** for the term, "
+                    + "**new published versions** while subscribed, **in-app** reminder **3 days before** expiry, "
+                    + "**10% renewal** discount.";
         }
 
         if ((hasAny(combined, "one time", "single purchase", "buy once") && hasAny(combined, "sub", "subscription"))
                 || (hasAny(combined, "better", "best", "difference", "compare", "vs", "versus")
                 && hasAny(combined, "sub", "subscription", "one time", "single purchase"))) {
-            return "**One-time**: **snapshot** (version at purchase) + **tours** + **one archive & one visit-list per map**. "
-                    + "**Subscription**: **unlimited downloads**, **tours**, **updates** for the term. "
-                    + "Choose one-time for a fixed edition or subscription for ongoing access.";
+            return oneTimeVsSubscriptionSummary();
         }
 
         return null;

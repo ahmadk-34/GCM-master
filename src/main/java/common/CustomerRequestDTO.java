@@ -67,12 +67,25 @@ public class CustomerRequestDTO implements Serializable {
     public void setUpdatedAt(String updatedAt)             { this.updatedAt = updatedAt; }
 
     /**
-     * Sort key for inbox / “My requests”: {@code OPEN} first, then by {@code createdAt} descending (ISO-8601 strings).
+     * Sort key for inbox / “My requests”: {@code OPEN} first, then {@code IN_PROGRESS},
+     * then {@code BOT_REPLIED} / other, then {@code CLOSED}; newest {@code createdAt} within each group.
      */
     public static Comparator<CustomerRequestDTO> openFirstNewestFirstComparator() {
         Comparator<String> byCreatedDesc = Comparator.nullsLast(Comparator.reverseOrder());
         return Comparator
-                .comparing((CustomerRequestDTO r) -> !"OPEN".equals(r.getStatus()))
+                .comparingInt(CustomerRequestDTO::inboxSortRank)
                 .thenComparing(CustomerRequestDTO::getCreatedAt, byCreatedDesc);
+    }
+
+    /** Lower rank = shown earlier in inbox lists. */
+    private static int inboxSortRank(CustomerRequestDTO r) {
+        if (r == null) return 99;
+        return switch (r.getStatus() == null ? "" : r.getStatus()) {
+            case "OPEN" -> 0;
+            case "IN_PROGRESS" -> 1;
+            case "BOT_REPLIED" -> 2;
+            case "CLOSED" -> 3;
+            default -> 4;
+        };
     }
 }

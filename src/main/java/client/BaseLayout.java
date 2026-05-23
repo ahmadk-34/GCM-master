@@ -1,6 +1,7 @@
 package client;
 
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -117,6 +118,16 @@ public class BaseLayout {
 
         root.setTop(topBar);
         root.setCenter(content);
+
+        if (controller.isLoggedIn()) {
+            Label footer = new Label(controller.getCurrentUsername() + " · "
+                    + controller.getDisplayRole() + " · Server "
+                    + controller.getServerEndpoint());
+            footer.getStyleClass().add("session-footer");
+            footer.setMaxWidth(Double.MAX_VALUE);
+            BorderPane.setAlignment(footer, Pos.CENTER);
+            root.setBottom(footer);
+        }
     }
 
     /**

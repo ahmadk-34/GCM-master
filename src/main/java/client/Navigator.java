@@ -127,6 +127,10 @@ public class Navigator {
 
     /** Pending version: full diff vs last publish, approve/reject. */
     public void showVersionReview(ClientController c, int versionId) {
+        c.openVersionReview(this, versionId);
+    }
+
+    void pushVersionReviewScreen(ClientController c, int versionId) {
         pushAndShow(new VersionReviewView(this, c, versionId).getRoot());
     }
 
@@ -196,6 +200,11 @@ public class Navigator {
         }
         if (clientController != null && clientController.isLoggedIn()) {
             clientController.requestNotifications();
+            if (clientController.isCustomer()) {
+                clientController.requestCatalog();
+                clientController.refreshAfterCustomerPurchase();
+            }
+            clientController.refreshActiveCityHubIfAny();
         }
     }
 
@@ -207,6 +216,9 @@ public class Navigator {
         setSceneKeepWindow(root, false);
         if (clientController != null && clientController.isLoggedIn()) {
             clientController.requestNotifications();
+            if (clientController.isCustomer()) {
+                clientController.requestCatalog();
+            }
         }
     }
 
@@ -249,9 +261,7 @@ public class Navigator {
     }
 
     private void attachStyles(Scene scene) {
-        scene.getStylesheets().clear();
-        var url = getClass().getResource("/style.css");
-        if (url != null) scene.getStylesheets().add(url.toExternalForm());
+        Styles.applyTo(scene);
     }
 
     private static VBox findNotificationBannerInScene(Scene scene) {

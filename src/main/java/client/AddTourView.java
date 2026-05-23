@@ -115,10 +115,14 @@ public class AddTourView {
         });
 
         controller.addListener("ADD_TOUR", MessageType.ADD_TOUR, resp -> {
-            status.setText(resp.getMessage());
             if (resp.isSuccess()) {
-                descField.clear();
-                selectedStops.clear();
+                String msg = resp.getMessage() != null ? resp.getMessage() : "Tour created.";
+                controller.refreshCityHub(cityId);
+                javafx.stage.Window w = createBtn.getScene() != null ? createBtn.getScene().getWindow() : null;
+                nav.back();
+                Toast.show(w, msg, true);
+            } else {
+                status.setText(resp.getMessage());
             }
         });
 

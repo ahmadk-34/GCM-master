@@ -7,6 +7,7 @@ import common.MessageType;
 import common.PendingCityDeletionDTO;
 import common.PendingMapDeletionDTO;
 import common.Purchase;
+import common.ServerResponse;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.animation.PauseTransition;
@@ -59,6 +60,10 @@ public class HomeView {
     private int statsCityCount;
     private long statsPendingPrices;
     private long statsPendingVersions;
+    private long statsOpenServiceRequests;
+
+    private VBox actionCenterPanel;
+    private Label actionCenterSummary;
 
     /** When set, next GET_PENDING_VERSIONS response opens detail for this version id */
     private Integer openVersionDetailId;
@@ -136,6 +141,10 @@ public class HomeView {
         dashboardSection.setPadding(new Insets(0, 0, 8, 0));
 
         // All editorial staff (including CONTENT_EMPLOYEE) see open support-request count; server allows the same roles.
+        if (controller.isCompanyManager() || controller.isContentManager()) {
+            buildActionCenterPanel();
+        }
+
         if (controller.isEmployee()) {
             openServiceInboxBadge = new Label("Service inbox: …");
             openServiceInboxBadge.setWrapText(true);
@@ -188,6 +197,71 @@ public class HomeView {
             VBox cityDelSection = new VBox(6, cityDelHeader, cityDelScroll);
             dashboardSection.getChildren().add(cityDelSection);
         }
+    }
+
+    private void buildActionCenterPanel() {
+        actionCenterPanel = new VBox(10);
+        actionCenterPanel.getStyleClass().add("action-center-card");
+        actionCenterPanel.setPadding(new Insets(14, 16, 14, 16));
+
+        Label title = new Label("Action center");
+        title.getStyleClass().add("action-center-title");
+
+        actionCenterSummary = new Label("Loading pending work…");
+        actionCenterSummary.setWrapText(true);
+        actionCenterSummary.getStyleClass().add("action-center-summary");
+
+        HBox buttons = new HBox(10);
+        buttons.setAlignment(Pos.CENTER_LEFT);
+
+        Button versionsBtn = new Button("Version approval");
+        versionsBtn.getStyleClass().add("primary-btn");
+        versionsBtn.setOnAction(e -> nav.showVersionApproval(controller));
+
+        buttons.getChildren().add(versionsBtn);
+
+        if (controller.isCompanyManager()) {
+            Button pricesBtn = new Button("Approve prices");
+            pricesBtn.getStyleClass().add("secondary-btn");
+            pricesBtn.setOnAction(e -> nav.showSetPrices(controller));
+            buttons.getChildren().add(pricesBtn);
+        }
+
+        Button inboxBtn = new Button("Service inbox");
+        inboxBtn.getStyleClass().add("secondary-btn");
+        inboxBtn.setOnAction(e -> nav.showServiceInbox(controller));
+        buttons.getChildren().add(inboxBtn);
+
+        if (controller.isCompanyManager()) {
+            Button reportsBtn = new Button("Reports");
+            reportsBtn.getStyleClass().add("secondary-btn");
+            reportsBtn.setOnAction(e -> nav.showDashboard(controller));
+            buttons.getChildren().add(reportsBtn);
+
+            Button maintenanceBtn = new Button("Run maintenance now");
+            maintenanceBtn.getStyleClass().add("secondary-btn");
+            maintenanceBtn.setOnAction(e -> controller.runDailyMaintenance());
+            buttons.getChildren().add(maintenanceBtn);
+        }
+        actionCenterPanel.getChildren().addAll(title, actionCenterSummary, buttons);
+        dashboardSection.getChildren().add(0, actionCenterPanel);
+        updateActionCenterSummary();
+    }
+
+    private void updateActionCenterSummary() {
+        if (actionCenterSummary == null) return;
+        StringBuilder sb = new StringBuilder();
+        if (controller.isCompanyManager()) {
+            sb.append(statsPendingVersions).append(" version(s) · ")
+                    .append(statsPendingPrices).append(" price request(s)");
+        } else {
+            sb.append(statsPendingVersions).append(" version(s) pending");
+        }
+        if (controller.isEmployee()) {
+            sb.append(" · ").append(statsOpenServiceRequests).append(" open support ticket(s)");
+        }
+        sb.append(" — data refreshes automatically every ~75s.");
+        actionCenterSummary.setText(sb.toString());
     }
 
     private void configureTilePane(TilePane pane) {
@@ -382,6 +456,9 @@ public class HomeView {
     }
 
     private void renderStats(int cityCount, long pendingPriceCount, long pendingVersionCount) {
+        statsPendingPrices = pendingPriceCount;
+        statsPendingVersions = pendingVersionCount;
+        updateActionCenterSummary();
         statsBar.getChildren().clear();
         statsBar.getChildren().addAll(
                 buildStatNavButton("Cities", String.valueOf(cityCount), "#2563eb", this::scrollToCitiesSection),
@@ -485,6 +562,22 @@ public class HomeView {
         searchBar.setAlignment(Pos.CENTER_LEFT);
 
         content.setPadding(new Insets(16));
+        if (controller.isCustomer()) {
+            VBox welcome = new VBox(6);
+            welcome.getStyleClass().add("welcome-card");
+            welcome.setPadding(new Insets(14, 16, 14, 16));
+            Label wTitle = new Label("Welcome, " + (controller.getCurrentUsername() != null
+                    ? controller.getCurrentUsername() : "customer"));
+            wTitle.getStyleClass().add("welcome-card-title");
+            Label wBody = new Label(
+                    "Browse published cities below. Use Help (bottom-right) for quick answers, "
+                            + "My Purchases to renew or cancel subscriptions, and Support for staff follow-up.");
+            wBody.setWrapText(true);
+            wBody.setMaxWidth(720);
+            wBody.getStyleClass().add("welcome-card-body");
+            welcome.getChildren().addAll(wTitle, wBody);
+            content.getChildren().add(welcome);
+        }
         content.getChildren().addAll(dashboardSection, citiesSectionHeader, searchBar, searchHint, status, actions, scroll);
     }
 
@@ -590,6 +683,20 @@ public class HomeView {
         }
     }
 
+    private void applyCustomerPurchaseHistory(List<Purchase> purchases) {
+        ownedCityIds.clear();
+        activePurchases.clear();
+        if (purchases != null) {
+            for (Purchase p : purchases) {
+                if (p.isActive()) {
+                    ownedCityIds.add(p.getCityId());
+                    activePurchases.put(p.getCityId(), p);
+                }
+            }
+        }
+        renderCityCards();
+    }
+
     // ══════════════ Listeners ══════════════
 
     private void registerListeners() {
@@ -654,16 +761,7 @@ public class HomeView {
         if (controller.isCustomer()) {
             controller.addListener("HOME", MessageType.GET_PURCHASE_HISTORY, resp -> {
                 if (resp.isSuccess()) {
-                    List<Purchase> purchases = resp.getDataAs();
-                    ownedCityIds.clear();
-                    activePurchases.clear();
-                    for (Purchase p : purchases) {
-                        if (p.isActive()) {
-                            ownedCityIds.add(p.getCityId());
-                            activePurchases.put(p.getCityId(), p);
-                        }
-                    }
-                    renderCityCards();
+                    applyCustomerPurchaseHistory(resp.getDataAs());
                 }
             });
         }
@@ -674,8 +772,9 @@ public class HomeView {
                     List<City> pending = resp.getDataAs();
                     renderPendingPrices(pending);
                     if (controller.isCompanyManager()) {
-                        statsPendingPrices = pending.size();
+                        statsPendingPrices = pending != null ? pending.size() : 0;
                         renderStats(statsCityCount, statsPendingPrices, statsPendingVersions);
+                        updateActionCenterSummary();
                     }
                 }
             });
@@ -698,6 +797,8 @@ public class HomeView {
                 if (resp.isSuccess() && openServiceInboxBadge != null) {
                     Long n = resp.getDataAs();
                     long count = n != null ? n : 0L;
+                    statsOpenServiceRequests = count;
+                    updateActionCenterSummary();
                     if (count > 0) {
                         openServiceInboxBadge.setText("Service inbox: " + count + " open request"
                                 + (count == 1 ? "" : "s") + " — click to open");
@@ -755,11 +856,15 @@ public class HomeView {
                 if (resp.isSuccess()) {
                     List<CityVersion> versions = resp.getDataAs();
                     renderPendingVersions(versions);
-                    if (controller.isCompanyManager()) {
+                    if (controller.isCompanyManager() || controller.isContentManager()) {
                         long pendingCount = versions.stream()
                                 .filter(v -> "PENDING".equals(v.getStatus())).count();
                         statsPendingVersions = pendingCount;
-                        renderStats(statsCityCount, statsPendingPrices, statsPendingVersions);
+                        if (controller.isCompanyManager()) {
+                            renderStats(statsCityCount, statsPendingPrices, statsPendingVersions);
+                        } else {
+                            updateActionCenterSummary();
+                        }
                     }
                     if (openVersionDetailId != null) {
                         int want = openVersionDetailId;
@@ -783,18 +888,23 @@ public class HomeView {
             });
         }
 
+        controller.addListener("HOME", MessageType.RUN_DAILY_MAINTENANCE, resp -> {
+            Toast.show(citiesPane.getScene() != null ? citiesPane.getScene().getWindow() : null,
+                    resp.getMessage(), resp.isSuccess());
+        });
+
         controller.setOnStatus("HOME", status::setText);
 
         if (controller.isCustomer()) {
-            for (MessageType mt : new MessageType[]{
-                    MessageType.PURCHASE_ONE_TIME, MessageType.PURCHASE_SUBSCRIPTION, MessageType.RENEW_SUBSCRIPTION}) {
-                controller.addListener("HOME", mt, resp -> {
-                    if (resp.isSuccess()) {
-                        controller.requestPurchaseHistory();
-                        controller.requestCatalog();
-                    }
-                });
-            }
+            java.util.function.Consumer<ServerResponse> onPurchaseDone = resp -> {
+                if (resp.isSuccess()) {
+                    controller.refreshAfterCustomerPurchase();
+                    controller.requestCatalog();
+                }
+            };
+            controller.addListener("HOME", MessageType.PURCHASE_ONE_TIME, onPurchaseDone);
+            controller.addListener("HOME", MessageType.PURCHASE_SUBSCRIPTION, onPurchaseDone);
+            controller.addListener("HOME", MessageType.RENEW_SUBSCRIPTION, onPurchaseDone);
         }
     }
 

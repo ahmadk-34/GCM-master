@@ -41,7 +41,8 @@ public final class GcmConnectionSettings {
         if (env != null && !env.isBlank()) {
             return env.trim();
         }
-        return "localhost";
+        // 127.0.0.1 avoids macOS localhost → IPv6-only quirks with some JDK/server sockets.
+        return "127.0.0.1";
     }
 
     public static int resolveClientServerPort(List<String> rawFxArgs) {

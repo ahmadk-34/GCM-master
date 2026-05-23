@@ -53,6 +53,10 @@ public class RegistrationView {
 
         registerBtn.setOnAction(e -> {
             errorLabel.setText("");
+            if (!controller.isSocketConnected()) {
+                errorLabel.setText("Not connected to the server. Go back to Login and click Retry connection.");
+                return;
+            }
             String username = usernameField.getText().trim();
             String pass = passField.getText();
             String confirm = confirmField.getText();

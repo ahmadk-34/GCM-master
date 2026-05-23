@@ -6,6 +6,7 @@ import common.PendingCityDeletionDTO;
 import common.PendingMapDeletionDTO;
 import server.CityRepository;
 import server.NotificationRepository;
+import server.PurchaseRepository;
 import server.UserRepository;
 
 import java.util.List;
@@ -18,6 +19,7 @@ public class CityController {
 
     private final CityRepository repo;
     private final NotificationRepository notifRepo = new NotificationRepository();
+    private final PurchaseRepository purchaseRepo = new PurchaseRepository();
     private final UserRepository userRepo = new UserRepository();
 
     public CityController() {
@@ -131,10 +133,18 @@ public class CityController {
 
     public void approvePrice(int cityId) {
         repo.approvePrice(cityId);
+        notifRepo.markReadByTypeAndRef("PENDING_PRICE_APPROVAL", "CITY", cityId);
+        City c = repo.getCityById(cityId);
+        if (c == null) return;
+        String body = "Updated prices for \"" + c.getName() + "\" are now in effect.";
+        for (int uid : purchaseRepo.findActivePurchaserUserIds(cityId)) {
+            notifRepo.createNotification(uid, body, "PRICE_CHANGE", "CITY", cityId);
+        }
     }
 
     public void rejectPendingPrice(int cityId) {
         repo.rejectPendingPrice(cityId);
+        notifRepo.markReadByTypeAndRef("PENDING_PRICE_APPROVAL", "CITY", cityId);
     }
 
     public List<City> getCitiesWithPendingPrices() {

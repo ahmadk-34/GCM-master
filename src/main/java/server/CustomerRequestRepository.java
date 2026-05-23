@@ -12,11 +12,14 @@ import java.util.List;
 
 public class CustomerRequestRepository {
 
+    private static final String INBOX_ORDER =
+            "ORDER BY CASE WHEN r.status = 'OPEN' THEN 0 ELSE 1 END, r.createdAt DESC";
+
     public List<CustomerRequestDTO> getByCustomer(int userId) {
         try (EntityManager em = JPAUtil.createEntityManager()) {
             List<CustomerRequestEntity> list = em.createQuery(
                     "SELECT r FROM CustomerRequestEntity r " +
-                            "WHERE r.customer.user.id = :userId ORDER BY r.createdAt DESC",
+                            "WHERE r.customer.user.id = :userId " + INBOX_ORDER,
                     CustomerRequestEntity.class
             ).setParameter("userId", userId).getResultList();
             return list.stream().map(this::toDTO).toList();
@@ -26,8 +29,8 @@ public class CustomerRequestRepository {
     public List<CustomerRequestDTO> getAll() {
         try (EntityManager em = JPAUtil.createEntityManager()) {
             List<CustomerRequestEntity> list = em.createQuery(
-                    "SELECT r FROM CustomerRequestEntity r JOIN FETCH r.customer " +
-                            "ORDER BY r.createdAt DESC",
+                    "SELECT r FROM CustomerRequestEntity r " +
+                            "JOIN FETCH r.customer c JOIN FETCH c.user " + INBOX_ORDER,
                     CustomerRequestEntity.class
             ).getResultList();
             return list.stream().map(this::toDTO).toList();
@@ -60,8 +63,8 @@ public class CustomerRequestRepository {
             int id = submitRequest(userId, subject, message, botReply, "BOT_REPLIED");
             return new ServiceRequestResult(id, "BOT_REPLIED", botReply, false);
         }
-        String esc = "We could not answer automatically from your message. "
-                + "Your request has been forwarded to customer service; an agent will review it.";
+        String esc = "We could not answer this automatically from your message. "
+                + "It is queued in customer service (OPEN) — an agent can reply in the Support inbox.";
         int id = submitRequest(userId, subject, message, esc, "OPEN");
         return new ServiceRequestResult(id, "OPEN", esc, true);
     }
@@ -105,6 +108,9 @@ public class CustomerRequestRepository {
             em.getTransaction().begin();
             CustomerRequestEntity req = em.find(CustomerRequestEntity.class, requestId);
             if (req == null) throw new IllegalArgumentException("Request not found: " + requestId);
+            if (!"OPEN".equals(req.getStatus())) {
+                throw new IllegalArgumentException("Only OPEN requests can be answered (status: " + req.getStatus() + ")");
+            }
             UserEntity employee = em.find(UserEntity.class, employeeId);
 
             req.setResponse(response);

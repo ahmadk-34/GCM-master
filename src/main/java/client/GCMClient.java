@@ -1,5 +1,6 @@
 package client;
 
+import javafx.application.Platform;
 import ocsf.client.AbstractClient;
 
 /**
@@ -13,6 +14,7 @@ public class GCMClient extends AbstractClient {
     }
 
     private Listener listener;
+    private Runnable onConnectionLost;
 
     public GCMClient(String host, int port) {
         super(host, port);
@@ -22,8 +24,19 @@ public class GCMClient extends AbstractClient {
         this.listener = listener;
     }
 
+    public void setOnConnectionLost(Runnable onConnectionLost) {
+        this.onConnectionLost = onConnectionLost;
+    }
+
     @Override
     protected void handleMessageFromServer(Object msg) {
         if (listener != null) listener.onServerMessage(msg);
+    }
+
+    @Override
+    protected void connectionException(Exception exception) {
+        if (onConnectionLost != null) {
+            Platform.runLater(onConnectionLost);
+        }
     }
 }

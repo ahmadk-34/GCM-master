@@ -1,13 +1,19 @@
 package client;
 
 import common.*;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.util.Duration;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * Client-side hub for the TCP protocol: public methods build a {@link ClientRequest} and send it over {@link GCMClient}.
@@ -19,8 +25,18 @@ import java.util.function.Consumer;
  */
 public class ClientController {
 
+    public enum ConnectionPhase {
+        DISCONNECTED, CONNECTING, CONNECTED
+    }
+
     private Navigator navigator;
     private final GCMClient client;
+    private final String serverHost;
+    private final int serverPort;
+
+    private volatile ConnectionPhase connectionPhase = ConnectionPhase.DISCONNECTED;
+    private volatile String lastConnectionError;
+    private Consumer<ConnectionPhase> connectionPhaseListener;
 
     // ── Current user session ──
     private int currentUserId = -1;
@@ -39,23 +55,74 @@ public class ClientController {
     private Consumer<List<Notification>> notificationBannerConsumer;
     private Consumer<City> pendingCityNavigation;
 
+    /** City hub screen under edit flows — refreshed after save and on {@link Navigator#back()}. */
+    private int activeCityHubId = -1;
+
+    /** Keeps dashboards and notifications fresh during long demo sessions. */
+    private Timeline sessionRefreshTimeline;
+
+    /** Latest {@link MessageType#GET_PENDING_VERSIONS} ids — avoids opening stale notification deep-links. */
+    private final Set<Integer> pendingVersionIds = ConcurrentHashMap.newKeySet();
+    private Integer deferredVersionReviewId;
+
     public ClientController(String host, int port) {
+        this.serverHost = host;
+        this.serverPort = port;
         client = new GCMClient(host, port);
         client.setListener(this::handleServerMessage);
+        client.setOnConnectionLost(this::markConnectionLost);
     }
 
-    /**
-     * Opens the TCP connection on a worker thread so the JavaFX window can show immediately.
-     * {@link #openConnectionAndWait()} is only for tests or non-FX callers.
-     */
+    public String getServerHost() { return serverHost; }
+    public int getServerPort() { return serverPort; }
+
+    public ConnectionPhase getConnectionPhase() {
+        return connectionPhase;
+    }
+
+    public String getLastConnectionError() {
+        return lastConnectionError;
+    }
+
+    public void setConnectionPhaseListener(Consumer<ConnectionPhase> listener) {
+        this.connectionPhaseListener = listener;
+    }
+
+    private void setConnectionPhase(ConnectionPhase phase) {
+        connectionPhase = phase;
+        if (connectionPhaseListener != null) {
+            Platform.runLater(() -> connectionPhaseListener.accept(phase));
+        }
+    }
+
+    private void markConnectionLost() {
+        lastConnectionError = "Connection to server was lost.";
+        setConnectionPhase(ConnectionPhase.DISCONNECTED);
+        fireStatus(lastConnectionError);
+    }
+
+    /** Connect (or reconnect) to the server on a background thread. */
     public void connectAsync(Runnable onConnected, Consumer<Exception> onFailure) {
+        setConnectionPhase(ConnectionPhase.CONNECTING);
+        lastConnectionError = null;
+
         new Thread(() -> {
             try {
+                if (client.isConnected()) {
+                    try {
+                        client.closeConnection();
+                    } catch (IOException ignored) {
+                        // proceed with fresh connect
+                    }
+                }
                 client.openConnection();
+                setConnectionPhase(ConnectionPhase.CONNECTED);
                 if (onConnected != null) {
                     Platform.runLater(onConnected);
                 }
             } catch (Exception ex) {
+                lastConnectionError = ex.getMessage();
+                setConnectionPhase(ConnectionPhase.DISCONNECTED);
                 if (onFailure != null) {
                     Platform.runLater(() -> onFailure.accept(ex));
                 } else {
@@ -63,6 +130,17 @@ public class ClientController {
                 }
             }
         }, "gcm-socket-connect").start();
+    }
+
+    public void retryConnection() {
+        connectAsync(
+                () -> System.out.println("[CLIENT] Connected to " + serverHost + ":" + serverPort),
+                ex -> System.err.println("[CLIENT] Connection failed: " + ex.getMessage()));
+    }
+
+    /** Human-readable target for error dialogs. */
+    public String getServerEndpoint() {
+        return serverHost + ":" + serverPort;
     }
 
     /** Blocks until connected or throws; do not call from the JavaFX application thread. */
@@ -122,6 +200,8 @@ public class ClientController {
         this.currentUsername = null;
         this.currentEmail = null;
         this.currentRole = null;
+        pendingVersionIds.clear();
+        deferredVersionReviewId = null;
     }
 
     // ══════════════ Listener Registration ══════════════
@@ -155,7 +235,14 @@ public class ClientController {
         try {
             client.sendToServer(req);
         } catch (IOException e) {
-            fireStatus("Connection error: " + e.getMessage());
+            String msg = e.getMessage();
+            if (msg != null && msg.toLowerCase(Locale.ROOT).contains("socket does not exist")) {
+                markConnectionLost();
+                fireStatus("Not connected to the server. On the login screen, click Retry connection "
+                        + "(and ensure ./scripts/run-server.sh is running).");
+            } else {
+                fireStatus("Connection error: " + msg);
+            }
         }
     }
 
@@ -166,10 +253,68 @@ public class ClientController {
     }
 
     public void logout() {
+        stopSessionRefresh();
         pendingCityNavigation = null;
         if (currentUserId > 0) send(ClientRequest.logout(currentUserId));
         clearSession();
+        updateWindowTitle();
         if (navigator != null) navigator.showLogin(this);
+    }
+
+    public String getDisplayRole() {
+        if (currentRole == null) return "";
+        return switch (currentRole.trim().toUpperCase(Locale.ROOT)) {
+            case "COMPANY_MANAGER" -> "Company Manager";
+            case "CONTENT_MANAGER" -> "Content Manager";
+            case "CONTENT_EMPLOYEE" -> "Content Editor";
+            case "CUSTOMER" -> "Customer";
+            default -> currentRole;
+        };
+    }
+
+    public void updateWindowTitle() {
+        if (navigator == null || navigator.getStage() == null) return;
+        if (!isLoggedIn()) {
+            navigator.getStage().setTitle("GCM — Global City Map");
+            return;
+        }
+        navigator.getStage().setTitle("GCM — " + getDisplayRole()
+                + (currentUsername != null ? " (" + currentUsername + ")" : ""));
+    }
+
+    /** Background refresh so multi-user demos see approvals without restarting the client. */
+    public void startSessionRefresh() {
+        stopSessionRefresh();
+        sessionRefreshTimeline = new Timeline(new KeyFrame(Duration.seconds(75), e -> tickSessionRefresh()));
+        sessionRefreshTimeline.setCycleCount(Timeline.INDEFINITE);
+        sessionRefreshTimeline.play();
+    }
+
+    public void stopSessionRefresh() {
+        if (sessionRefreshTimeline != null) {
+            sessionRefreshTimeline.stop();
+            sessionRefreshTimeline = null;
+        }
+    }
+
+    private void tickSessionRefresh() {
+        if (!isLoggedIn() || !isSocketConnected()) return;
+        requestNotifications();
+        if (isCustomer()) {
+            requestCatalog();
+            refreshAfterCustomerPurchase();
+        } else {
+            requestCities();
+        }
+        if (isCompanyManager()) {
+            requestPendingPrices();
+        }
+        if (isCompanyManager() || isContentManager()) {
+            requestPendingVersions();
+        }
+        if (isEmployee()) {
+            requestOpenServiceRequestCount();
+        }
     }
 
     public void register(String username, String password, String firstName,
@@ -240,11 +385,50 @@ public class ClientController {
 
     // ── Version ──
     public void requestCity(int cityId)                       { send(ClientRequest.getCity(cityId)); }
+
+    /** Remember which city hub is open so back navigation can reload maps/tours. */
+    public void setActiveCityHubId(int cityId) {
+        this.activeCityHubId = cityId;
+    }
+
+    /** Reload city metadata, maps, POIs, and tours for the city hub (listeners on screen key {@code CITY}). */
+    public void refreshCityHub(int cityId) {
+        if (cityId <= 0) return;
+        requestCity(cityId);
+        requestMaps(cityId);
+        requestPoisByCity(cityId);
+        requestTours(cityId);
+    }
+
+    public void refreshActiveCityHubIfAny() {
+        if (activeCityHubId > 0) {
+            refreshCityHub(activeCityHubId);
+        }
+    }
     public void requestPendingVersions()                      { send(ClientRequest.getPendingVersions()); }
     public void submitVersion(int cityId)                     { send(ClientRequest.submitVersion(cityId)); }
     public void approveVersion(int vId)                       { send(ClientRequest.approveVersion(vId, currentUserId)); }
     public void rejectVersion(int vId, String reason)         { send(ClientRequest.rejectVersion(vId, reason)); }
     public void requestVersionDetail(int versionId)           { send(ClientRequest.getVersionDetail(versionId)); }
+
+    /**
+     * Opens version review only when the version is still in the pending queue; otherwise routes to the approval list.
+     */
+    public void openVersionReview(Navigator nav, int versionId) {
+        if (nav == null) return;
+        if (pendingVersionIds.contains(versionId)) {
+            nav.pushVersionReviewScreen(this, versionId);
+            return;
+        }
+        if (pendingVersionIds.isEmpty()) {
+            deferredVersionReviewId = versionId;
+            requestPendingVersions();
+            return;
+        }
+        fireStatus("That version is no longer pending — opening the approval queue.");
+        requestNotifications();
+        nav.showVersionApproval(this);
+    }
     public void requestMapDelete(int mapId)                   { send(ClientRequest.requestMapDelete(mapId)); }
     public void requestPendingMapDeletions()                 { send(ClientRequest.getPendingMapDeletions()); }
     public void approveMapDeletion(int pendingId)            { send(ClientRequest.approveMapDeletion(pendingId)); }
@@ -273,7 +457,57 @@ public class ClientController {
     public void purchaseOneTime(int cityId)                   { send(ClientRequest.purchaseOneTime(currentUserId, cityId)); }
     public void purchaseSubscription(int cityId, int months)  { send(ClientRequest.purchaseSubscription(currentUserId, cityId, months)); }
     public void renewSubscription(int purchaseId)             { send(ClientRequest.renewSubscription(purchaseId)); }
+    public void cancelSubscription(int purchaseId)            { send(ClientRequest.cancelSubscription(purchaseId)); }
     public void requestPurchaseHistory()                      { send(ClientRequest.getPurchaseHistory(currentUserId)); }
+
+    /**
+     * Reload purchase history so every screen that listens for {@link MessageType#GET_PURCHASE_HISTORY}
+     * (home, catalog, city hub, etc.) can refresh owned-city buttons after a purchase or renewal.
+     */
+    public void refreshAfterCustomerPurchase() {
+        if (isCustomer()) {
+            requestPurchaseHistory();
+        }
+    }
+
+    /**
+     * After version/price approval (or submit-for-approval), reload lists, catalog, notifications,
+     * and any open city hub so all screens show current data without a manual refresh.
+     */
+    public void refreshAfterApprovalWorkflow() {
+        requestNotifications();
+        if (isCustomer()) {
+            requestCatalog();
+            refreshAfterCustomerPurchase();
+        } else {
+            requestCities();
+        }
+        if (isCompanyManager()) {
+            requestPendingPrices();
+        }
+        if (isCompanyManager() || isContentManager()) {
+            requestPendingVersions();
+        }
+        refreshActiveCityHubIfAny();
+    }
+
+    private static boolean isCustomerPurchaseCompletion(MessageType type, ServerResponse resp) {
+        if (!resp.isSuccess()) return false;
+        return type == MessageType.PURCHASE_ONE_TIME
+                || type == MessageType.PURCHASE_SUBSCRIPTION
+                || type == MessageType.RENEW_SUBSCRIPTION
+                || type == MessageType.CANCEL_SUBSCRIPTION;
+    }
+
+    private static boolean isApprovalWorkflowCompletion(MessageType type, ServerResponse resp) {
+        if (!resp.isSuccess()) return false;
+        return type == MessageType.APPROVE_VERSION
+                || type == MessageType.REJECT_VERSION
+                || type == MessageType.SUBMIT_VERSION
+                || type == MessageType.APPROVE_PRICE
+                || type == MessageType.REJECT_PENDING_PRICE
+                || type == MessageType.SET_PRICES;
+    }
 
     /** Company manager: load another user's purchase history (server-enforced). */
     public void requestPurchaseHistoryForUser(int userId) {
@@ -348,6 +582,13 @@ public class ClientController {
     public void requestNotifications()                        { send(ClientRequest.getNotifications(currentUserId)); }
     public void markNotificationRead(int notifId)             { send(ClientRequest.markNotificationRead(notifId)); }
 
+    public void markNotificationsRead(List<Integer> notificationIds) {
+        if (notificationIds == null || notificationIds.isEmpty()) return;
+        send(ClientRequest.markNotificationsRead(currentUserId, notificationIds));
+    }
+
+    public void runDailyMaintenance()                         { send(ClientRequest.runDailyMaintenance()); }
+
     // ══════════════ Incoming Message Handling ══════════════
 
     private void handleServerMessage(Object msg) {
@@ -381,6 +622,21 @@ public class ClientController {
                     // Keep notifications in the top banner only (no modal popup).
                 }
 
+                if (type == MessageType.GET_PENDING_VERSIONS && resp.isSuccess()) {
+                    updatePendingVersionIds(resp.getDataAs());
+                    if (deferredVersionReviewId != null && navigator != null) {
+                        int want = deferredVersionReviewId;
+                        deferredVersionReviewId = null;
+                        if (pendingVersionIds.contains(want)) {
+                            navigator.pushVersionReviewScreen(this, want);
+                        } else {
+                            fireStatus("That version is no longer pending — opening the approval queue.");
+                            requestNotifications();
+                            navigator.showVersionApproval(this);
+                        }
+                    }
+                }
+
                 if (type == MessageType.UPDATE_MY_PROFILE && resp.isSuccess()) {
                     Customer c = resp.getDataAs();
                     if (c != null && c.getEmail() != null) {
@@ -392,9 +648,28 @@ public class ClientController {
                 if (type == MessageType.LOGIN && resp.isSuccess()) {
                     LoginResponse lr = resp.getDataAs();
                     setSession(lr);
-                    fireStatus("Logged in as " + currentUsername + " (" + currentRole + ")");
+                    updateWindowTitle();
+                    startSessionRefresh();
+                    fireStatus("Logged in as " + currentUsername + " (" + getDisplayRole() + ")");
                     if (navigator != null) navigator.showHome(this);
                     requestNotifications();
+                }
+
+                if (type == MessageType.MARK_NOTIFICATIONS_READ && resp.isSuccess()) {
+                    requestNotifications();
+                }
+
+                if (type == MessageType.RUN_DAILY_MAINTENANCE && resp.isSuccess()) {
+                    requestNotifications();
+                    refreshAfterApprovalWorkflow();
+                }
+
+                if (isCustomerPurchaseCompletion(type, resp)) {
+                    refreshAfterCustomerPurchase();
+                }
+
+                if (isApprovalWorkflowCompletion(type, resp)) {
+                    refreshAfterApprovalWorkflow();
                 }
 
                 // Notifications are now displayed in the home page panel
@@ -432,5 +707,15 @@ public class ClientController {
         for (Consumer<String> cb : statusListeners.values()) {
             cb.accept(s);
         }
+    }
+
+    private void updatePendingVersionIds(List<CityVersion> versions) {
+        pendingVersionIds.clear();
+        if (versions == null) return;
+        pendingVersionIds.addAll(
+                versions.stream()
+                        .filter(v -> "PENDING".equals(v.getStatus()))
+                        .map(CityVersion::getId)
+                        .collect(Collectors.toSet()));
     }
 }

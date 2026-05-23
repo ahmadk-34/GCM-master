@@ -15,7 +15,7 @@
 }
 
 .label {
-    -fx-text-fill: -app-text;
+    -fx-text-fill: #0f172a;
 }
 
 .title-label {
@@ -60,9 +60,9 @@
     -fx-text-fill: -app-text;
 }
 
-/* Buttons */
+/* Buttons (literal colors so theme works even if .root looked-ups fail) */
 .primary-btn {
-    -fx-background-color: -app-primary;
+    -fx-background-color: #4f46e5;
     -fx-text-fill: white;
     -fx-background-radius: 8;
     -fx-padding: 8 14;
@@ -71,8 +71,8 @@
 }
 
 .secondary-btn {
-    -fx-background-color: -app-primary-soft;
-    -fx-text-fill: -app-primary;
+    -fx-background-color: #eef2ff;
+    -fx-text-fill: #4f46e5;
     -fx-background-radius: 8;
     -fx-padding: 8 14;
     -fx-font-weight: bold;
@@ -103,7 +103,7 @@
 
 /* Hover effects */
 .primary-btn:hover {
-    -fx-background-color: -app-primary-hover;
+    -fx-background-color: #4338ca;
 }
 .secondary-btn:hover {
     -fx-background-color: #e0e7ff;
@@ -420,4 +420,121 @@
     -fx-font-size: 12px;
     -fx-border-color: transparent;
     -fx-padding: 0;
+}
+
+/* Grouped manager alerts (many pending versions / prices) */
+.top-notification-group {
+    -fx-background-color: linear-gradient(to bottom, #fffbeb, #fff7ed);
+    -fx-border-color: #fdba74;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-effect: dropshadow(three-pass-box, rgba(15,23,42,0.1), 8, 0, 0, 2);
+}
+
+.top-notification-group-title {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #9a3412;
+}
+
+.top-notification-group-headline {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #7c2d12;
+}
+
+.top-notification-group-hint {
+    -fx-font-size: 12px;
+    -fx-text-fill: #b45309;
+}
+
+.top-notification-group-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: #fed7aa;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.top-notification-group-expand > .title {
+    -fx-font-size: 12px;
+    -fx-text-fill: #c2410c;
+    -fx-background-color: #ffedd5;
+}
+
+.top-notification-group-item {
+    -fx-padding: 6 8;
+    -fx-background-color: rgba(255, 255, 255, 0.65);
+    -fx-background-radius: 6;
+}
+
+.top-notification-group-item-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: #78350f;
+}
+
+/* Login connection indicator */
+.connection-chip {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 6 12;
+    -fx-background-radius: 999;
+}
+.connection-chip-on {
+    -fx-text-fill: #166534;
+    -fx-background-color: #dcfce7;
+}
+.connection-chip-wait {
+    -fx-text-fill: #92400e;
+    -fx-background-color: #fef3c7;
+}
+.connection-chip-off {
+    -fx-text-fill: #b91c1c;
+    -fx-background-color: #fee2e2;
+}
+
+/* Session footer + home panels */
+.session-footer {
+    -fx-font-size: 11px;
+    -fx-text-fill: #64748b;
+    -fx-padding: 8 4 4 4;
+    -fx-alignment: center;
+}
+
+.action-center-card {
+    -fx-background-color: linear-gradient(to bottom right, #eff6ff, #f8fafc);
+    -fx-border-color: #93c5fd;
+    -fx-border-width: 1;
+    -fx-border-radius: 12;
+    -fx-background-radius: 12;
+}
+
+.action-center-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1e3a8a;
+}
+
+.action-center-summary {
+    -fx-font-size: 13px;
+    -fx-text-fill: #334155;
+}
+
+.welcome-card {
+    -fx-background-color: #f0fdf4;
+    -fx-border-color: #86efac;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+}
+
+.welcome-card-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #166534;
+}
+
+.welcome-card-body {
+    -fx-font-size: 13px;
+    -fx-text-fill: #365314;
 }

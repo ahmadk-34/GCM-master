@@ -112,12 +112,7 @@ public class CatalogBrowseView {
         if (controller.isCustomer()) {
             controller.addListener("CATALOG", MessageType.GET_PURCHASE_HISTORY, resp -> {
                 if (resp.isSuccess()) {
-                    List<Purchase> purchases = resp.getDataAs();
-                    ownedCityIds.clear();
-                    for (Purchase p : purchases) {
-                        if (p.isActive()) ownedCityIds.add(p.getCityId());
-                    }
-                    renderCards();
+                    applyPurchaseHistory(resp.getDataAs());
                 }
             });
             controller.requestPurchaseHistory();
@@ -129,6 +124,18 @@ public class CatalogBrowseView {
         content.setPadding(new Insets(24));
         content.setStyle("-fx-background-color: #f5f6fa;");
         return content;
+    }
+
+    private void applyPurchaseHistory(List<Purchase> purchases) {
+        ownedCityIds.clear();
+        if (purchases != null) {
+            for (Purchase p : purchases) {
+                if (p.isActive()) {
+                    ownedCityIds.add(p.getCityId());
+                }
+            }
+        }
+        renderCards();
     }
 
     private void renderCards() {

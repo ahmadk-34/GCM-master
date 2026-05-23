@@ -320,15 +320,14 @@ public class AddMapView {
         });
 
         controller.addListener("ADD_MAP", MessageType.ADD_MAP, resp -> {
-            status.setText(resp.getMessage());
             if (resp.isSuccess()) {
-                descField.clear();
-                selectedImage = null;
-                clearOsmAnchor(osmGeoLabel);
-                fileLabel.setText("No file loaded — use OSM above or choose a file");
-                preview.setImage(null);
+                String msg = resp.getMessage() != null ? resp.getMessage() : "Map added.";
+                controller.refreshCityHub(cityId);
+                javafx.stage.Window w = saveBtn.getScene() != null ? saveBtn.getScene().getWindow() : null;
                 nav.back();
-                controller.requestMaps(cityId);
+                Toast.show(w, msg, true);
+            } else {
+                status.setText(resp.getMessage());
             }
         });
         controller.setOnStatus("ADD_MAP", status::setText);

@@ -62,6 +62,9 @@ public class CityVersionRepository {
             em.getTransaction().begin();
             CityVersionEntity v = em.find(CityVersionEntity.class, versionId);
             if (v == null) throw new IllegalArgumentException("Version not found: " + versionId);
+            if (!"PENDING".equals(v.getStatus())) {
+                throw new IllegalStateException("Version is not pending approval.");
+            }
             UserEntity approver = em.find(UserEntity.class, approvedByUserId);
 
             v.setStatus("APPROVED");
@@ -184,6 +187,9 @@ public class CityVersionRepository {
             em.getTransaction().begin();
             CityVersionEntity v = em.find(CityVersionEntity.class, versionId);
             if (v == null) throw new IllegalArgumentException("Version not found: " + versionId);
+            if (!"PENDING".equals(v.getStatus())) {
+                throw new IllegalStateException("Version is not pending approval.");
+            }
             v.setStatus("REJECTED");
             v.setRejectionReason(reason);
             em.getTransaction().commit();

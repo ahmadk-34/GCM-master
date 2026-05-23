@@ -51,9 +51,9 @@ public class PurchaseView {
         Label otTitle = new Label("One-Time Purchase");
         otTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         Label otDesc = new Label(String.format(
-                "One-time purchase (5.1): $%.2f for this city’s map collection and POI data, "
-                        + "locked to version %d at purchase. One archive download per map from the company archive; "
-                        + "no further map updates. Includes guided tours on the city page. "
+                "One-time purchase (5.1): $%.2f for access to this city’s maps, POIs, and guided tours while active. "
+                        + "Catalog version %d is recorded at purchase. "
+                        + "Download limits: one archive and one visit-list per map (not unlimited). "
                         + "Former subscribers (expired sub for this city) get 10%% off this price.",
                 city.getOneTimePrice(), city.getVersion()));
         otDesc.setWrapText(true);
@@ -114,11 +114,19 @@ public class PurchaseView {
                             buyOnce.setText("Already Purchased");
                         }
                         if ("SUBSCRIPTION".equals(p.getPurchaseType()) && p.isActive()) {
-                            subExpiryLabel.setText("Active subscription expires: " + p.getExpiryDate());
                             subExpiryLabel.setVisible(true);
                             subExpiryLabel.setManaged(true);
-                            buySub.setText("Renew (10% discount)");
-                            buySub.setOnAction(e -> controller.renewSubscription(p.getId()));
+                            if (p.isCancelled()) {
+                                subExpiryLabel.setText(
+                                        "Subscription active until " + p.getExpiryDate()
+                                                + " (cancelled — you can buy a new subscription after it expires)");
+                                buySub.setDisable(true);
+                                buySub.setText("Subscription cancelled");
+                            } else {
+                                subExpiryLabel.setText("Active subscription expires: " + p.getExpiryDate());
+                                buySub.setText("Renew (10% discount)");
+                                buySub.setOnAction(e -> controller.renewSubscription(p.getId()));
+                            }
                         }
                     }
                 }

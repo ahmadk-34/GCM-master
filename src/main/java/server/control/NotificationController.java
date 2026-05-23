@@ -23,4 +23,8 @@ public class NotificationController {
     public void markRead(int notificationId) {
         repo.markRead(notificationId);
     }
+
+    public int markAllRead(int userId, java.util.List<Integer> notificationIds) {
+        return repo.markAllRead(userId, notificationIds);
+    }
 }

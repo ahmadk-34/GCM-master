@@ -7,13 +7,16 @@ Adjust every cd path to your project folder. Full DB + teammate setup: README.md
 
 MySQL: import gcm_full_dump.sql or use gcm_schema.sql; optional env GCM_DB_HOST, GCM_DB_PORT, GCM_DB_NAME, GCM_DB_USER, GCM_DB_PASS (see README).
 
+Cross-platform: run mvn package on EACH OS (Mac/Windows/Linux). pom.xml picks JavaFX natives automatically.
+Helpers: scripts/build.sh + run-server.sh + run-client.sh (macOS/Linux), scripts\build.bat + ... (Windows).
+
 
 Output JARs (after mvn clean package -DskipTests)
 --------------------------------------------------
 
-  target\GCM-1.0-SNAPSHOT-server.jar
-  target\GCM-1.0-SNAPSHOT-client.jar
-  target\jfx\   (JavaFX modules — required for the client)
+  target/GCM-1.0-SNAPSHOT-server.jar   (Windows: target\... )
+  target/GCM-1.0-SNAPSHOT-client.jar
+  target/jfx/   (JavaFX modules for THIS machine — required for the client)
 
 Optional media seeding (needs DB): mvn exec:java — SeedMediaMain on the Maven classpath.
 
@@ -26,18 +29,27 @@ Optional media seeding (needs DB): mvn exec:java — SeedMediaMain on the Maven 
 
   cmd 1 — build + server
 
-    cd "c:\Users\dania\Desktop\UNI\semester 5\SE\GCM-master"
-    mvn clean package -DskipTests
-    java -jar target\GCM-1.0-SNAPSHOT-server.jar
+    Windows:
+    cd "C:\path\to\GCM-master"
+    scripts\build.bat
+    scripts\run-server.bat
 
-    (Optional port: java -jar ...server.jar 6000)
+    macOS / Linux:
+    cd "/path/to/GCM-master"
+    ./scripts/build.sh
+    ./scripts/run-server.sh
+
+    (Optional port: ...server.sh 6000  or  java -jar target/...-server.jar 6000)
 
   cmd 2 — client (same machine → default host is localhost)
 
-    cd "c:\Users\dania\Desktop\UNI\semester 5\SE\GCM-master"
-    java --module-path target\jfx --add-modules javafx.controls,javafx.fxml -jar target\GCM-1.0-SNAPSHOT-client.jar
+    Windows:
+    scripts\run-client.bat
 
-    (Explicit localhost + port: ...client.jar localhost 5555)
+    macOS / Linux:
+    ./scripts/run-client.sh
+
+    (Explicit: ...run-client.sh localhost 5555)
 
 
 ┌─────────────────────────────────────────────────────────────────────────────┐

@@ -1,16 +1,12 @@
 package client;
 
 import common.MessageType;
-import javafx.animation.Animation;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.util.Duration;
 
 /**
  * Username/password login and link to registration; on success the server returns session info held by {@link ClientController}.
@@ -42,6 +38,9 @@ public class LoginView {
         Label statusLabel = new Label();
         statusLabel.getStyleClass().add("status-label");
 
+        Label connectionChip = new Label();
+        connectionChip.getStyleClass().add("connection-chip");
+
         TextField emailField = new TextField();
         emailField.setPromptText("Email or Username");
         emailField.setMaxWidth(400);
@@ -63,10 +62,56 @@ public class LoginView {
         browseBtn.getStyleClass().add("icon-btn");
         browseBtn.setMaxWidth(400);
 
+        Button retryBtn = new Button("Retry connection");
+        retryBtn.getStyleClass().add("secondary-btn");
+        retryBtn.setMaxWidth(400);
+        retryBtn.setVisible(false);
+        retryBtn.setManaged(false);
+
+        Runnable refreshConnectionUi = () -> {
+            ClientController.ConnectionPhase phase = controller.getConnectionPhase();
+            if (phase == ClientController.ConnectionPhase.CONNECTED || controller.isSocketConnected()) {
+                loginBtn.setDisable(false);
+                retryBtn.setVisible(false);
+                retryBtn.setManaged(false);
+                statusLabel.setText("");
+                connectionChip.setText("● Connected to " + controller.getServerEndpoint());
+                connectionChip.getStyleClass().setAll("connection-chip", "connection-chip-on");
+                return;
+            }
+            loginBtn.setDisable(true);
+            if (phase == ClientController.ConnectionPhase.CONNECTING) {
+                retryBtn.setVisible(false);
+                retryBtn.setManaged(false);
+                statusLabel.setText("Connecting to server…");
+                connectionChip.setText("… Connecting to " + controller.getServerEndpoint());
+                connectionChip.getStyleClass().setAll("connection-chip", "connection-chip-wait");
+            } else {
+                retryBtn.setVisible(true);
+                retryBtn.setManaged(true);
+                String err = controller.getLastConnectionError();
+                statusLabel.setText(err != null && !err.isBlank()
+                        ? "Cannot reach server: " + err
+                        : "Not connected to server. Start the GCM server, then click Retry connection.");
+                connectionChip.setText("○ Server offline — start ./scripts/run-server.sh");
+                connectionChip.getStyleClass().setAll("connection-chip", "connection-chip-off");
+            }
+        };
+
+        retryBtn.setOnAction(e -> {
+            errorLabel.setText("");
+            controller.retryConnection();
+            refreshConnectionUi.run();
+        });
+
+        controller.setConnectionPhaseListener(phase -> refreshConnectionUi.run());
+        refreshConnectionUi.run();
+
         loginBtn.setOnAction(e -> {
             errorLabel.setText("");
             if (!controller.isSocketConnected()) {
-                errorLabel.setText("Still connecting to the server — wait a moment and try again.");
+                errorLabel.setText("Not connected — click Retry connection after the server is running.");
+                refreshConnectionUi.run();
                 return;
             }
             String email = emailField.getText().trim();
@@ -77,21 +122,6 @@ public class LoginView {
             }
             controller.login(email, pass);
         });
-
-        // Socket is opened in a background thread; avoid sending LOGIN before connect completes.
-        if (!controller.isSocketConnected()) {
-            loginBtn.setDisable(true);
-            statusLabel.setText("Connecting to server…");
-            Timeline waitConnect = new Timeline(new KeyFrame(Duration.millis(250), ev -> {
-                if (controller.isSocketConnected()) {
-                    loginBtn.setDisable(false);
-                    statusLabel.setText("");
-                    ((Timeline) ev.getSource()).stop();
-                }
-            }));
-            waitConnect.setCycleCount(Animation.INDEFINITE);
-            waitConnect.play();
-        }
 
         registerBtn.setOnAction(e -> nav.showRegistration(controller));
         browseBtn.setOnAction(e -> nav.showCatalog(controller));
@@ -109,10 +139,10 @@ public class LoginView {
         form.setAlignment(Pos.CENTER);
         form.setPadding(new Insets(24));
         form.getChildren().addAll(
-                title, subtitle, statusLabel,
+                title, subtitle, connectionChip, statusLabel,
                 new Label("Email or Username"), emailField,
                 new Label("Password"), passwordField,
-                loginBtn, errorLabel,
+                loginBtn, retryBtn, errorLabel,
                 new Separator(),
                 registerBtn, browseBtn
         );

@@ -168,10 +168,17 @@ public class CustomerServiceView {
             VBox body = new VBox(8);
             body.getChildren().add(section("Your message", safe(r.getMessage())));
             if (hasText(r.getBotResponse())) {
-                body.getChildren().add(section("Bot reply", r.getBotResponse()));
+                String botTitle = "OPEN".equals(r.getStatus())
+                        ? "Bot note (queued for agent)"
+                        : "Bot reply";
+                body.getChildren().add(section(botTitle, r.getBotResponse()));
             }
             if (hasText(r.getResponse())) {
                 body.getChildren().add(section("Agent response", r.getResponse()));
+            } else if ("OPEN".equals(r.getStatus())) {
+                Label waiting = new Label("Waiting for a customer service agent.");
+                waiting.setStyle("-fx-font-style: italic; -fx-text-fill: #92400e;");
+                body.getChildren().add(waiting);
             }
 
             VBox card = new VBox(10, top, created, body);

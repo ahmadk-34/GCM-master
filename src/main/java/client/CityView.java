@@ -43,10 +43,17 @@ public class CityView {
     private Button purchaseBtn;
     private Button subscribeBtn;
 
+    /** Updated from GET_CITY after edits (City DTO name/description are immutable). */
+    private String headerName;
+    private String headerDescription;
+
     public CityView(Navigator nav, ClientController controller, City city) {
         this.nav = nav;
         this.controller = controller;
         this.city = city;
+        this.headerName = city.getName();
+        this.headerDescription = city.getDescription() != null ? city.getDescription() : "";
+        controller.setActiveCityHubId(city.getId());
 
         infoLabel.getStyleClass().add("title-label");
         status.getStyleClass().add("status-label");
@@ -218,10 +225,35 @@ public class CityView {
             }
         });
 
+        controller.addListener("CITY", MessageType.GET_CITY, resp -> {
+            if (resp.isSuccess()) {
+                City updated = resp.getDataAs();
+                if (updated != null && updated.getId() == city.getId()) {
+                    applyCitySnapshot(updated);
+                }
+            }
+        });
+
+        java.util.function.Consumer<ServerResponse> onCityContentMutated = resp -> {
+            if (resp.isSuccess()) {
+                controller.refreshCityHub(city.getId());
+                status.setText("Updated — showing latest city data.");
+            }
+        };
+        controller.addListener("CITY", MessageType.UPDATE_CITY, onCityContentMutated);
+        controller.addListener("CITY", MessageType.UPDATE_MAP, onCityContentMutated);
+        controller.addListener("CITY", MessageType.ADD_MAP, onCityContentMutated);
+        controller.addListener("CITY", MessageType.ADD_TOUR, onCityContentMutated);
+        controller.addListener("CITY", MessageType.UPDATE_TOUR, onCityContentMutated);
+        controller.addListener("CITY", MessageType.DELETE_TOUR, onCityContentMutated);
+
         controller.addListener("CITY", MessageType.SUBMIT_VERSION, resp -> {
             versionSubmitting.set(false);
             if (submitVersionButton != null) submitVersionButton.setDisable(false);
             status.setText(resp.getMessage());
+            if (resp.isSuccess()) {
+                controller.refreshCityHub(city.getId());
+            }
         });
 
         controller.addListener("CITY", MessageType.GET_PURCHASE_HISTORY, resp -> {
@@ -230,38 +262,7 @@ public class CityView {
                 controller.requestTours(city.getId());
                 return;
             }
-            List<Purchase> purchases = resp.getDataAs();
-            Purchase activeSub = null;
-            Purchase activeOneTime = null;
-            for (Purchase p : purchases) {
-                if (p.getCityId() != city.getId() || !p.isActive()) continue;
-                if ("SUBSCRIPTION".equals(p.getPurchaseType())) activeSub = p;
-                else if ("ONE_TIME".equals(p.getPurchaseType())) activeOneTime = p;
-            }
-
-            if (activeSub != null) {
-                purchaseBtn.setDisable(true);
-                purchaseBtn.setText("Subscribed");
-                if (subscribeBtn != null) {
-                    subscribeBtn.setVisible(false);
-                    subscribeBtn.setManaged(false);
-                }
-            } else if (activeOneTime != null) {
-                purchaseBtn.setDisable(true);
-                purchaseBtn.setText("Purchased (One-time)");
-                if (subscribeBtn != null) {
-                    subscribeBtn.setVisible(true);
-                    subscribeBtn.setManaged(true);
-                }
-            } else {
-                purchaseBtn.setDisable(false);
-                purchaseBtn.setText("Purchase this City");
-                if (subscribeBtn != null) {
-                    subscribeBtn.setVisible(false);
-                    subscribeBtn.setManaged(false);
-                }
-            }
-
+            applyCustomerPurchaseState(resp.getDataAs());
             controller.requestTours(city.getId());
         });
 
@@ -568,12 +569,58 @@ public class CityView {
         }
     }
 
+    private void applyCustomerPurchaseState(List<Purchase> purchases) {
+        if (purchaseBtn == null) return;
+        Purchase activeSub = null;
+        Purchase activeOneTime = null;
+        if (purchases != null) {
+            for (Purchase p : purchases) {
+                if (p.getCityId() != city.getId() || !p.isActive()) continue;
+                if ("SUBSCRIPTION".equals(p.getPurchaseType())) activeSub = p;
+                else if ("ONE_TIME".equals(p.getPurchaseType())) activeOneTime = p;
+            }
+        }
+
+        if (activeSub != null) {
+            purchaseBtn.setDisable(true);
+            purchaseBtn.setText("Subscribed");
+            if (subscribeBtn != null) {
+                subscribeBtn.setVisible(false);
+                subscribeBtn.setManaged(false);
+            }
+        } else if (activeOneTime != null) {
+            purchaseBtn.setDisable(true);
+            purchaseBtn.setText("Purchased (One-time)");
+            if (subscribeBtn != null) {
+                subscribeBtn.setVisible(true);
+                subscribeBtn.setManaged(true);
+            }
+        } else {
+            purchaseBtn.setDisable(false);
+            purchaseBtn.setText("Purchase this City");
+            if (subscribeBtn != null) {
+                subscribeBtn.setVisible(false);
+                subscribeBtn.setManaged(false);
+            }
+        }
+    }
+
+    private void applyCitySnapshot(City updated) {
+        headerName = updated.getName();
+        headerDescription = updated.getDescription() != null ? updated.getDescription() : "";
+        city.setVersion(updated.getVersion());
+        city.setApproved(updated.isApproved());
+        city.setOneTimePrice(updated.getOneTimePrice());
+        city.setSubscriptionPrice(updated.getSubscriptionPrice());
+        refreshHeader();
+    }
+
     private void refreshHeader() {
         long mc = mapsLoaded ? maps.size() : city.getMapCount();
         long tc = toursLoaded ? displayedTourCount : city.getTourCount();
         long pc = poisLoaded ? cityPois.size() : city.getPoiCount();
         String state = city.isApproved() ? "" : "  |  Draft";
-        infoLabel.setText(city.getName() + "  |  v" + city.getVersion() + state +
+        infoLabel.setText(headerName + "  |  v" + city.getVersion() + state +
                 "  |  Maps: " + mc +
                 "  |  Tours: " + tc +
                 "  |  POIs: " + pc +

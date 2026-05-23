@@ -338,6 +338,10 @@ public class ClientRequest implements Serializable {
         return of(MessageType.RENEW_SUBSCRIPTION, "purchaseId", purchaseId);
     }
 
+    public static ClientRequest cancelSubscription(int purchaseId) {
+        return of(MessageType.CANCEL_SUBSCRIPTION, "purchaseId", purchaseId);
+    }
+
     public static ClientRequest getPurchaseHistory(int userId) {
         return of(MessageType.GET_PURCHASE_HISTORY, "userId", userId);
     }
@@ -452,5 +456,13 @@ public class ClientRequest implements Serializable {
 
     public static ClientRequest markNotificationRead(int notificationId) {
         return of(MessageType.MARK_NOTIFICATION_READ, "notificationId", notificationId);
+    }
+
+    public static ClientRequest markNotificationsRead(int userId, List<Integer> notificationIds) {
+        return of(MessageType.MARK_NOTIFICATIONS_READ, "userId", userId, "notificationIds", notificationIds);
+    }
+
+    public static ClientRequest runDailyMaintenance() {
+        return of(MessageType.RUN_DAILY_MAINTENANCE);
     }
 }

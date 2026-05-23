@@ -22,28 +22,26 @@ public class CustomerServiceController {
         BotChatResponse reply = catalog != null
                 ? new BotChatResponse(catalog, CustomerSupportBot.topicHintFromRaw(message), false)
                 : CustomerSupportBot.evaluateChat(message, lastTopic);
-        String cleanMsg = message == null ? "" : message.trim();
-        String cleanReply = reply.getReply() == null ? "" : reply.getReply().trim();
-        if (!cleanMsg.isEmpty()) {
-            if (reply.isSuggestHuman()) {
-                repo.submitRequest(
-                        userId,
-                        "Auto-escalated from chatbot",
-                        cleanMsg,
-                        cleanReply,
-                        "OPEN"
-                );
-            } else {
-                repo.submitRequest(
-                        userId,
-                        "Bot answered from chatbot",
-                        cleanMsg,
-                        cleanReply,
-                        "CLOSED"
-                );
-            }
-        }
+        persistChatTurn(userId, message, reply);
         return reply;
+    }
+
+    /** Records each chat turn so staff inbox and “My requests” stay in sync with the widget. */
+    private void persistChatTurn(int userId, String message, BotChatResponse reply) {
+        String cleanMsg = message == null ? "" : message.trim();
+        if (cleanMsg.isEmpty() || reply == null) return;
+
+        String cleanReply = reply.getReply() == null ? "" : reply.getReply().trim();
+        if (cleanReply.isEmpty()) return;
+
+        boolean escalated = reply.isSuggestHuman();
+        String status = escalated ? "OPEN" : "BOT_REPLIED";
+        String topic = reply.getTopic();
+        String subject = escalated
+                ? "Live chat — needs agent" + (topic != null && !topic.isBlank() ? " [" + topic + "]" : "")
+                : "Live chat — bot answered" + (topic != null && !topic.isBlank() ? " [" + topic + "]" : "");
+
+        repo.submitRequest(userId, subject, cleanMsg, cleanReply, status);
     }
 
     public ServiceRequestResult submitCustomerRequest(int userId, String subject, String message) {

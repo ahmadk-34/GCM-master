@@ -45,6 +45,10 @@ public class PurchaseController {
         return newId;
     }
 
+    public void cancelSubscription(int userId, int purchaseId) {
+        purchaseRepo.cancelSubscription(userId, purchaseId);
+    }
+
     public boolean hasAccess(int userId, int cityId) {
         return purchaseRepo.hasAccess(userId, cityId);
     }

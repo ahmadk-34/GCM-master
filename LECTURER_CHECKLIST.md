@@ -30,8 +30,14 @@ Accounts: see [USERS.txt](USERS.txt). Run: [RUN.txt](RUN.txt), setup: [README.md
 | NFR | Session-bound support | OK | `SUBMIT_REQUEST` / `GET_MY_REQUESTS` use server session user id. |
 | NFR | Test data | OK | `gcm_full_dump.sql`, `USERS.txt`, bootstrap/seed docs in README. |
 | NFR | Web readiness / flexibility | OK | `GcmConnectionSettings` Stages A/B; THICK client today — document “future HTTP API” in README. |
+| UX | Manager action center + grouped alerts | OK | `HomeView` action center; `TopNotificationBanner` groups pending version/price alerts. |
+| UX | Auto-refresh while logged in | OK | `ClientController` ~75s refresh (notifications, pending work, catalog). |
+| UX | Approve clears stale notifications | OK | `NotificationRepository.markReadByTypeAndRef` on version/price approve. |
+| Demo | Subscription maintenance on demand | OK | `RUN_DAILY_MAINTENANCE` (company manager); `DailyMaintenanceTasks`. |
 
 ## Demo script (short)
+
+Full step-by-step: **[DEMO_SCRIPT.md](DEMO_SCRIPT.md)**.
 
 1. **No login**: Catalog → set search scope → search.  
 2. **Customer**: register/login → purchase → view map → download.  

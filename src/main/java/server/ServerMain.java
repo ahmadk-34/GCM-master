@@ -1,10 +1,7 @@
 package server;
 
 import common.GcmConnectionSettings;
-import server.entity.PurchaseEntity;
-
 import java.net.BindException;
-import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -29,10 +26,19 @@ public class ServerMain {
         try {
             server.listen();
             System.out.println("[SERVER] Listening on TCP port " + port + " (Stage A: use server LAN IP from clients)");
+            System.out.println("[SERVER] Press Ctrl+C in this window to stop the server.");
 
             // Start scheduled tasks
             startScheduledTasks(server);
 
+            // Stay alive even if the OCSF accept thread stops (scheduled tasks are not enough alone).
+            Object keepAlive = new Object();
+            synchronized (keepAlive) {
+                keepAlive.wait();
+            }
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (BindException e) {
             System.err.println("[SERVER] Port " + port + " is already in use — another process (often another GCM server) is listening.");
             System.err.println("  Fix: close that server window, or kill the process holding the port.");
@@ -59,28 +65,9 @@ public class ServerMain {
             try {
                 System.out.println("[SCHEDULER] Running daily tasks...");
 
-                PurchaseRepository purchaseRepo = new PurchaseRepository();
-                NotificationRepository notifRepo = new NotificationRepository();
-
-                // 1. Send reminders for subscriptions expiring in 3 days
-                List<PurchaseEntity> expiring = purchaseRepo.findExpiringSubscriptions(3);
-                for (PurchaseEntity p : expiring) {
-                    int userId = p.getCustomer().getUser().getId();
-                    String cityName = p.getCity().getName();
-                    String message = "Your subscription to '" + cityName +
-                            "' expires in 3 days (on " + p.getExpiryDate() + "). " +
-                            "Renew now to get a 10% discount!";
-
-                    notifRepo.createNotification(userId, message, "EXPIRY_REMINDER");
-                    purchaseRepo.markExpiryReminderSent(p.getId());
-                }
-
-                // 2. Deactivate expired subscriptions
-                int deactivated = purchaseRepo.deactivateExpired();
-                if (deactivated > 0) {
-                    System.out.println("[SCHEDULER] Deactivated " + deactivated + " expired subscriptions");
-                }
-
+                DailyMaintenanceTasks.Result r = DailyMaintenanceTasks.run();
+                System.out.println("[SCHEDULER] Reminders sent: " + r.remindersSent()
+                        + ", subscriptions deactivated: " + r.subscriptionsDeactivated());
                 System.out.println("[SCHEDULER] Daily tasks complete.");
             } catch (Exception e) {
                 System.err.println("[SCHEDULER] Error in daily task: " + e.getMessage());

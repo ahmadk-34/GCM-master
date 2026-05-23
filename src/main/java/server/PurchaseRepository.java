@@ -160,6 +160,10 @@ public class PurchaseRepository {
             if (old == null) throw new IllegalArgumentException("Purchase not found: " + purchaseId);
             if (!"SUBSCRIPTION".equals(old.getPurchaseType()))
                 throw new IllegalArgumentException("Not a subscription");
+            if (Boolean.TRUE.equals(old.getCancelled())) {
+                throw new IllegalArgumentException(
+                        "This subscription was cancelled. You can buy a new subscription after it expires.");
+            }
 
             long originalMonths = java.time.temporal.ChronoUnit.MONTHS.between(
                     old.getPurchaseDate(), old.getExpiryDate());
@@ -189,6 +193,35 @@ public class PurchaseRepository {
 
             em.getTransaction().commit();
             return new int[]{renew.getId(), city.getId()};
+        } catch (RuntimeException e) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
+
+    /** Cancel subscription auto-renewal; access remains until expiry. */
+    public void cancelSubscription(int userId, int purchaseId) {
+        EntityManager em = JPAUtil.createEntityManager();
+        try {
+            em.getTransaction().begin();
+            PurchaseEntity p = em.find(PurchaseEntity.class, purchaseId);
+            if (p == null) throw new IllegalArgumentException("Purchase not found: " + purchaseId);
+            if (p.getCustomer().getUser().getId() != userId) {
+                throw new IllegalArgumentException("You can only cancel your own purchases");
+            }
+            if (!"SUBSCRIPTION".equals(p.getPurchaseType())) {
+                throw new IllegalArgumentException("Only subscriptions can be cancelled");
+            }
+            if (!Boolean.TRUE.equals(p.getActive())) {
+                throw new IllegalArgumentException("This subscription is not active");
+            }
+            if (Boolean.TRUE.equals(p.getCancelled())) {
+                throw new IllegalArgumentException("This subscription is already cancelled");
+            }
+            p.setCancelled(true);
+            em.getTransaction().commit();
         } catch (RuntimeException e) {
             if (em.getTransaction().isActive()) em.getTransaction().rollback();
             throw e;
@@ -302,7 +335,8 @@ public class PurchaseRepository {
                 p.getExpiryDate() != null ? p.getExpiryDate().toString() : null,
                 p.getVersionAtPurchase(), p.getPricePaid(), p.getActive(),
                 consumed,
-                cityOk
+                cityOk,
+                Boolean.TRUE.equals(p.getCancelled())
         );
     }
 

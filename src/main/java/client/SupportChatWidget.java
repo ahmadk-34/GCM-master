@@ -185,6 +185,9 @@ public class SupportChatWidget {
         lastTopic = data.getTopic();
         String plain = formatBotText(data.getReply());
         addBotBubble(plain);
+        if (data.isSuggestHuman()) {
+            addHint("Queued for staff — track it under Support → My Requests.");
+        }
         transcript.append("[Assistant]: ").append(plain).append('\n');
         scrollToBottom();
     }

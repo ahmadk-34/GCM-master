@@ -73,9 +73,14 @@ public class EditMapView {
         });
 
         controller.addListener("EDIT_MAP", MessageType.UPDATE_MAP, resp -> {
-            status.setText(resp.getMessage());
             if (resp.isSuccess()) {
-                status.setText("Map updated successfully!");
+                String msg = "Map updated.";
+                controller.refreshCityHub(map.getCityId());
+                javafx.stage.Window w = saveBtn.getScene() != null ? saveBtn.getScene().getWindow() : null;
+                nav.back();
+                Toast.show(w, msg, true);
+            } else {
+                status.setText(resp.getMessage());
             }
         });
 

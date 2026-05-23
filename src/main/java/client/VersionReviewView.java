@@ -2,6 +2,8 @@ package client;
 
 import common.MessageType;
 import common.VersionDetailDTO;
+import java.util.Locale;
+
 import javafx.geometry.Insets;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
@@ -58,15 +60,36 @@ public class VersionReviewView {
             });
         });
 
+        Button openQueueBtn = new Button("Open approval queue");
+        openQueueBtn.getStyleClass().add("secondary-btn");
+        openQueueBtn.setVisible(false);
+        openQueueBtn.setManaged(false);
+        openQueueBtn.setOnAction(e -> nav.showVersionApproval(controller));
+
         controller.addListener("VREVIEW", MessageType.GET_VERSION_DETAIL, resp -> {
             if (resp.isSuccess()) {
                 VersionDetailDTO d = resp.getDataAs();
                 if (d != null && d.getDiffSummary() != null) {
                     diffArea.setText(d.getDiffSummary());
                     status.setText(d.getVersion().getCityName() + " — v" + d.getVersion().getVersionNumber());
+                    approveBtn.setDisable(false);
+                    rejectBtn.setDisable(false);
+                    openQueueBtn.setVisible(false);
+                    openQueueBtn.setManaged(false);
                 }
             } else {
-                status.setText(resp.getMessage());
+                String msg = resp.getMessage() != null ? resp.getMessage() : "Could not load version";
+                if (msg.toLowerCase(Locale.ROOT).contains("not pending")) {
+                    status.setText("This version was already approved or rejected. Use Version approval for the current queue.");
+                    openQueueBtn.setVisible(true);
+                    openQueueBtn.setManaged(true);
+                } else {
+                    status.setText(msg);
+                }
+                approveBtn.setDisable(true);
+                rejectBtn.setDisable(true);
+                controller.requestNotifications();
+                controller.requestPendingVersions();
             }
         });
 
@@ -91,7 +114,7 @@ public class VersionReviewView {
         controller.setOnStatus("VREVIEW", status::setText);
         controller.requestVersionDetail(versionId);
 
-        HBox actions = new HBox(10, approveBtn, rejectBtn);
+        HBox actions = new HBox(10, approveBtn, rejectBtn, openQueueBtn);
         VBox content = new VBox(12, title, status, diffArea, actions);
         content.setPadding(new Insets(24));
         VBox.setVgrow(diffArea, Priority.ALWAYS);

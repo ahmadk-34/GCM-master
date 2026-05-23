@@ -597,14 +597,22 @@ public class GCMServer extends AbstractServer {
 
                 case APPROVE_VERSION -> {
                     if (!requireRole(client, type, CONTENT_MANAGER, COMPANY_MANAGER)) return;
-                    versionCtrl.approveVersion(req.getInt("versionId"), req.getInt("approvedBy"));
-                    safeSend(client, ServerResponse.ok(type, "Version approved"));
+                    try {
+                        versionCtrl.approveVersion(req.getInt("versionId"), req.getInt("approvedBy"));
+                        safeSend(client, ServerResponse.ok(type, "Version approved"));
+                    } catch (IllegalArgumentException | IllegalStateException ex) {
+                        safeSend(client, ServerResponse.error(type, ex.getMessage()));
+                    }
                 }
 
                 case REJECT_VERSION -> {
                     if (!requireRole(client, type, CONTENT_MANAGER, COMPANY_MANAGER)) return;
-                    versionCtrl.rejectVersion(req.getInt("versionId"), req.getString("reason"));
-                    safeSend(client, ServerResponse.ok(type, "Version rejected"));
+                    try {
+                        versionCtrl.rejectVersion(req.getInt("versionId"), req.getString("reason"));
+                        safeSend(client, ServerResponse.ok(type, "Version rejected"));
+                    } catch (IllegalArgumentException | IllegalStateException ex) {
+                        safeSend(client, ServerResponse.error(type, ex.getMessage()));
+                    }
                 }
 
                 case REQUEST_MAP_DELETE -> {
@@ -766,6 +774,18 @@ public class GCMServer extends AbstractServer {
                     if (!requireRole(client, type, CUSTOMER)) return;
                     int id = purchaseCtrl.renewSubscription(req.getInt("purchaseId"));
                     safeSend(client, ServerResponse.ok(type, "Subscription renewed (10% discount applied)", id));
+                }
+
+                case CANCEL_SUBSCRIPTION -> {
+                    if (!requireRole(client, type, CUSTOMER)) return;
+                    Integer sessionUid = authCtrl.getUserIdForClient(client);
+                    if (sessionUid == null) {
+                        safeSend(client, ServerResponse.error(type, "Not logged in"));
+                        return;
+                    }
+                    purchaseCtrl.cancelSubscription(sessionUid, req.getInt("purchaseId"));
+                    safeSend(client, ServerResponse.ok(type,
+                            "Subscription cancelled. You keep access until the expiry date."));
                 }
 
                 case GET_PURCHASE_HISTORY -> {
@@ -981,6 +1001,27 @@ public class GCMServer extends AbstractServer {
                     safeSend(client, ServerResponse.ok(type, "Notification marked as read"));
                 }
 
+                case MARK_NOTIFICATIONS_READ -> {
+                    if (!requireAuth(client, type)) return;
+                    Integer uid = authCtrl.getUserIdForClient(client);
+                    if (uid == null || !uid.equals(req.getInt("userId"))) {
+                        safeSend(client, ServerResponse.error(type, "Session user mismatch"));
+                        return;
+                    }
+                    @SuppressWarnings("unchecked")
+                    java.util.List<Integer> ids = req.get("notificationIds");
+                    int n = notifCtrl.markAllRead(uid, ids != null ? ids : java.util.List.of());
+                    safeSend(client, ServerResponse.ok(type, n + " notification(s) dismissed"));
+                }
+
+                case RUN_DAILY_MAINTENANCE -> {
+                    if (!requireRole(client, type, COMPANY_MANAGER)) return;
+                    DailyMaintenanceTasks.Result r = DailyMaintenanceTasks.run();
+                    String maintenanceMsg = "Maintenance complete: " + r.remindersSent() + " expiry reminder(s), "
+                            + r.subscriptionsDeactivated() + " subscription(s) deactivated.";
+                    safeSend(client, ServerResponse.ok(type, maintenanceMsg));
+                }
+
                 default -> safeSend(client, ServerResponse.error(type, "Unsupported request type: " + type));
             }
 
@@ -996,6 +1037,13 @@ public class GCMServer extends AbstractServer {
         } catch (IOException e) {
             System.err.println("[SERVER] Failed sending to client: " + e.getMessage());
         }
+    }
+
+    @Override
+    protected void listeningException(Throwable exception) {
+        System.err.println("[SERVER] Accept loop stopped: " + exception.getMessage());
+        exception.printStackTrace();
+        System.err.println("[SERVER] Restart the server process (./scripts/run-server.sh).");
     }
 
     @Override

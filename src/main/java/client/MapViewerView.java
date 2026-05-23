@@ -290,8 +290,8 @@ public class MapViewerView {
                         info.setHeaderText(null);
                         info.setContentText(
                                 "You have used your one-time archive download for this map.\n\n"
-                                        + "You can still download each other map in this city once.\n\n"
-                                        + "A subscription adds unlimited downloads, tours, and map updates for the term.");
+                                        + "You can still download each other map in this city once (one archive + one visit-list each).\n\n"
+                                        + "A subscription adds unlimited downloads and includes newly published city versions for the term.");
                         ButtonType goSub = new ButtonType("View subscription options", ButtonBar.ButtonData.OK_DONE);
                         ButtonType close = new ButtonType("Close", ButtonBar.ButtonData.CANCEL_CLOSE);
                         info.getButtonTypes().setAll(goSub, close);

@@ -21,6 +21,7 @@ public class ClientMain extends Application {
             int port = GcmConnectionSettings.resolveClientServerPort(args);
 
             System.out.println("[CLIENT] UI starting; connecting to " + host + ":" + port + " in background...");
+            Styles.getStylesheetUrl();
 
             ClientController controller = new ClientController(host, port);
             Navigator nav = new Navigator(stage);
@@ -40,10 +41,11 @@ public class ClientMain extends Application {
                         ex.printStackTrace();
                         Alert alert = new Alert(Alert.AlertType.ERROR);
                         alert.setTitle("Server unreachable");
-                        alert.setHeaderText("Could not connect to " + host + ":" + port);
+                        alert.setHeaderText("Could not connect to " + controller.getServerEndpoint());
                         alert.setContentText(
                                 ex.getMessage()
-                                        + "\n\nStart the GCM server (see RUN.txt: java -jar target\\...-server.jar) and ensure MySQL is running.");
+                                        + "\n\n1. Start the server: ./scripts/run-server.sh (Mac) or scripts\\run-server.bat (Windows)"
+                                        + "\n2. On the login screen, click Retry connection");
                         alert.show();
                     });
 
