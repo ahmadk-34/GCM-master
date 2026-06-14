@@ -1,5 +1,6 @@
 package server.control;
 
+import common.InputValidation;
 import common.LoginResponse;
 import jakarta.persistence.EntityManager;
 import ocsf.server.ConnectionToClient;
@@ -67,6 +68,10 @@ public class AuthController {
             clientRoles.put(client, u.getRole());
             clientUserIds.put(client, u.getId());
 
+            if ("CUSTOMER".equals(u.getRole())) {
+                customerRepo.ensureCustomerRecordForUser(u.getId(), "Not specified");
+            }
+
             return new LoginResponse(true, u.getId(), u.getUsername(),
                     u.getEmail(), u.getRole(), "OK");
         } finally {
@@ -109,6 +114,10 @@ public class AuthController {
         if (paymentTerms == null || paymentTerms.isBlank()) {
             return "ERROR: Payment terms are required (e.g. credit card, invoice, prepaid)";
         }
+        String emailErr = InputValidation.validateEmail(email);
+        if (emailErr != null) return "ERROR: " + emailErr;
+        String phoneErr = InputValidation.validatePhone(phone, true);
+        if (phoneErr != null) return "ERROR: " + phoneErr;
         try {
             int userId = customerRepo.registerCustomer(username.trim(), password, firstName.trim(),
                     lastName.trim(), email.trim(), phone != null ? phone.trim() : "",

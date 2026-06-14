@@ -1,6 +1,7 @@
 package server;
 
 import common.Customer;
+import common.InputValidation;
 import jakarta.persistence.EntityManager;
 import server.entity.CustomerEntity;
 import server.entity.UserEntity;
@@ -41,6 +42,8 @@ public class CustomerRepository {
     public int registerCustomer(String username, String password, String firstName,
                                 String lastName, String email, String phone,
                                 String paymentTerms) {
+        validateContactFields(email, phone, true);
+
         EntityManager em = JPAUtil.createEntityManager();
         try {
             em.getTransaction().begin();
@@ -50,8 +53,8 @@ public class CustomerRepository {
             user.setPassword(password);
             user.setFirstName(firstName);
             user.setLastName(lastName);
-            user.setEmail(email);
-            user.setPhone(phone);
+            user.setEmail(email.trim());
+            user.setPhone(phone.trim());
             user.setRole("CUSTOMER");
             em.persist(user);
 
@@ -80,9 +83,47 @@ public class CustomerRepository {
         );
     }
 
+    /**
+     * Ensures a {@code customers} row exists for a CUSTOMER user (e.g. admin-created accounts).
+     * Idempotent — safe to call on every customer login.
+     */
+    public void ensureCustomerRecordForUser(int userId, String paymentTerms) {
+        EntityManager em = JPAUtil.createEntityManager();
+        try {
+            em.getTransaction().begin();
+            UserEntity u = em.find(UserEntity.class, userId);
+            if (u == null || !"CUSTOMER".equals(u.getRole())) {
+                em.getTransaction().rollback();
+                return;
+            }
+            Long count = em.createQuery(
+                            "SELECT COUNT(c) FROM CustomerEntity c WHERE c.user.id = :uid", Long.class)
+                    .setParameter("uid", userId)
+                    .getSingleResult();
+            if (count != null && count > 0) {
+                em.getTransaction().rollback();
+                return;
+            }
+            CustomerEntity customer = new CustomerEntity();
+            customer.setUser(u);
+            customer.setPaymentTerms(paymentTerms != null && !paymentTerms.isBlank()
+                    ? paymentTerms.trim() : "Not specified");
+            customer.setRegistrationDate(LocalDate.now());
+            em.persist(customer);
+            em.getTransaction().commit();
+        } catch (RuntimeException e) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
+
     /** Customer self-service update (no role change). */
     public Customer updateCustomerProfile(int userId, String firstName, String lastName,
                                            String email, String phone, String paymentTerms) {
+        validateContactFields(email, phone, true);
+
         EntityManager em = JPAUtil.createEntityManager();
         try {
             em.getTransaction().begin();
@@ -150,5 +191,12 @@ public class CustomerRepository {
         } finally {
             em.close();
         }
+    }
+
+    private static void validateContactFields(String email, String phone, boolean phoneRequired) {
+        String emailErr = InputValidation.validateEmail(email);
+        if (emailErr != null) throw new IllegalArgumentException(emailErr);
+        String phoneErr = InputValidation.validatePhone(phone, phoneRequired);
+        if (phoneErr != null) throw new IllegalArgumentException(phoneErr);
     }
 }

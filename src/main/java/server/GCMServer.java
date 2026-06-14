@@ -187,12 +187,16 @@ public class GCMServer extends AbstractServer {
                         safeSend(client, ServerResponse.error(type, "Not authenticated"));
                         return;
                     }
-                    Customer updated = customerRepo.updateCustomerProfile(
-                            uid,
-                            req.getString("firstName"), req.getString("lastName"),
-                            req.getString("email"), req.getString("phone"),
-                            req.getString("paymentTerms"));
-                    safeSend(client, ServerResponse.ok(type, "Profile updated", updated));
+                    try {
+                        Customer updated = customerRepo.updateCustomerProfile(
+                                uid,
+                                req.getString("firstName"), req.getString("lastName"),
+                                req.getString("email"), req.getString("phone"),
+                                req.getString("paymentTerms"));
+                        safeSend(client, ServerResponse.ok(type, "Profile updated", updated));
+                    } catch (IllegalArgumentException ex) {
+                        safeSend(client, ServerResponse.error(type, ex.getMessage()));
+                    }
                 }
 
                 case CHANGE_MY_PASSWORD -> {
@@ -950,11 +954,15 @@ public class GCMServer extends AbstractServer {
                                 "Customer role cannot be changed to a staff role in GCM."));
                         return;
                     }
-                    userCtrl.updateUser(targetId,
-                            req.getString("firstName"), req.getString("lastName"),
-                            req.getString("email"), req.getString("phone"),
-                            newRole.trim());
-                    safeSend(client, ServerResponse.ok(type, "User updated"));
+                    try {
+                        userCtrl.updateUser(targetId,
+                                req.getString("firstName"), req.getString("lastName"),
+                                req.getString("email"), req.getString("phone"),
+                                newRole.trim());
+                        safeSend(client, ServerResponse.ok(type, "User updated"));
+                    } catch (IllegalArgumentException ex) {
+                        safeSend(client, ServerResponse.error(type, ex.getMessage()));
+                    }
                 }
 
                 case ADD_USER -> {
@@ -965,12 +973,16 @@ public class GCMServer extends AbstractServer {
                                 "Only customer accounts can be created in GCM; staff accounts are provisioned externally."));
                         return;
                     }
-                    int id = userCtrl.addUser(
-                            req.getString("username"), req.getString("password"),
-                            req.getString("firstName"), req.getString("lastName"),
-                            req.getString("email"), req.getString("phone"),
-                            addRole.trim(), null);
-                    safeSend(client, ServerResponse.ok(type, "User created", id));
+                    try {
+                        int id = userCtrl.addUser(
+                                req.getString("username"), req.getString("password"),
+                                req.getString("firstName"), req.getString("lastName"),
+                                req.getString("email"), req.getString("phone"),
+                                addRole.trim(), null);
+                        safeSend(client, ServerResponse.ok(type, "User created", id));
+                    } catch (IllegalArgumentException ex) {
+                        safeSend(client, ServerResponse.error(type, ex.getMessage()));
+                    }
                 }
 
                 case CHECK_ACCESS -> {

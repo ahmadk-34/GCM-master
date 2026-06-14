@@ -1,6 +1,7 @@
 package client;
 
 import common.Customer;
+import common.InputValidation;
 import common.MessageType;
 import common.Purchase;
 import javafx.geometry.Insets;
@@ -71,6 +72,10 @@ public class ProfileView {
         PasswordField confirmPw = new PasswordField();
         confirmPw.setPromptText("Confirm new password");
 
+        Label pwStatus = new Label();
+        pwStatus.setWrapText(true);
+        pwStatus.setStyle("-fx-text-fill: #c0392b;");
+
         Button changePwBtn = new Button("Change password");
         changePwBtn.getStyleClass().add("secondary-btn");
 
@@ -82,18 +87,23 @@ public class ProfileView {
         pwGrid.addRow(2, new Label("Confirm:"), confirmPw);
 
         changePwBtn.setOnAction(e -> {
+            pwStatus.setText("");
             String cur = currentPw.getText();
             String nw = newPw.getText();
             String cf = confirmPw.getText();
+            if (cur == null || cur.isBlank()) {
+                pwStatus.setText("Enter your current password");
+                return;
+            }
             if (nw == null || nw.length() < 4) {
-                status.setText("New password must be at least 4 characters");
+                pwStatus.setText("New password must be at least 4 characters");
                 return;
             }
             if (!nw.equals(cf)) {
-                status.setText("New password and confirmation do not match");
+                pwStatus.setText("New password and confirmation do not match");
                 return;
             }
-            controller.changeMyPassword(cur != null ? cur : "", nw);
+            controller.changeMyPassword(cur, nw);
         });
 
         Label histTitle = new Label("Purchase history");
@@ -132,10 +142,23 @@ public class ProfileView {
 
         Runnable fill = () -> controller.requestMyProfile();
 
-        save.setOnAction(e -> controller.updateMyProfile(
-                fn.getText().trim(), ln.getText().trim(),
-                email.getText().trim(), phone.getText().trim(),
-                payment.getText().trim()));
+        save.setOnAction(e -> {
+            String em = email.getText().trim();
+            String ph = phone.getText().trim();
+            String emailErr = InputValidation.validateEmail(em);
+            if (emailErr != null) {
+                status.setText(emailErr);
+                return;
+            }
+            String phoneErr = InputValidation.validatePhone(ph, true);
+            if (phoneErr != null) {
+                status.setText(phoneErr);
+                return;
+            }
+            controller.updateMyProfile(
+                    fn.getText().trim(), ln.getText().trim(),
+                    em, ph, payment.getText().trim());
+        });
 
         controller.addListener("PROFILE", MessageType.GET_MY_PROFILE, resp -> {
             if (resp.isSuccess()) {
@@ -181,12 +204,13 @@ public class ProfileView {
             if (resp.isSuccess()) {
                 Toast.show(changePwBtn.getScene() != null ? changePwBtn.getScene().getWindow() : null,
                         resp.getMessage(), true);
+                pwStatus.setText("");
                 status.setText("Password updated");
                 currentPw.clear();
                 newPw.clear();
                 confirmPw.clear();
             } else {
-                status.setText(resp.getMessage());
+                pwStatus.setText(resp.getMessage());
             }
         });
 
@@ -198,7 +222,7 @@ public class ProfileView {
         Separator sepPw = new Separator();
 
         VBox content = new VBox(16, title, intro, userLabel, status, grid, save,
-                sepPw, pwTitle, pwGrid, changePwBtn,
+                sepPw, pwTitle, pwGrid, changePwBtn, pwStatus,
                 sep, histTitle, histTable);
         content.setPadding(new Insets(24));
         content.setFillWidth(true);

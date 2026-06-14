@@ -1,5 +1,6 @@
 package client;
 
+import common.InputValidation;
 import common.MessageType;
 import common.Purchase;
 import common.UserDTO;
@@ -153,10 +154,21 @@ public class UserManagementView {
 
         saveBtn.setOnAction(e -> {
             if (selectedUserId[0] < 0) return;
+            String em = editEmail.getText().trim();
+            String ph = editPhone.getText().trim();
+            String emailErr = InputValidation.validateEmail(em);
+            if (emailErr != null) {
+                editInfo.setText(emailErr);
+                return;
+            }
+            String phoneErr = InputValidation.validatePhone(ph, true);
+            if (phoneErr != null) {
+                editInfo.setText(phoneErr);
+                return;
+            }
             controller.updateUser(selectedUserId[0],
                     editFn.getText().trim(), editLn.getText().trim(),
-                    editEmail.getText().trim(), editPhone.getText().trim(),
-                    editRole.getValue());
+                    em, ph, editRole.getValue());
         });
 
         clearEditBtn.setOnAction(e -> {
@@ -201,7 +213,7 @@ public class UserManagementView {
         TextField addFn = new TextField();       addFn.setPromptText("First Name");
         TextField addLn = new TextField();       addLn.setPromptText("Last Name");
         TextField addEmail = new TextField();    addEmail.setPromptText("Email");
-        TextField addPhone = new TextField();    addPhone.setPromptText("Mobile phone");
+        TextField addPhone = new TextField();    addPhone.setPromptText("10-digit mobile phone");
 
         Button createBtn = new Button("Create customer");
         createBtn.getStyleClass().add("primary-btn");
@@ -219,8 +231,18 @@ public class UserManagementView {
             String em = addEmail.getText().trim();
             String ph = addPhone.getText().trim();
 
-            if (un.isEmpty() || pw.isEmpty() || fn.isEmpty() || ln.isEmpty() || em.isEmpty()) {
-                addStatus.setText("Username, password, first name, last name and email are required.");
+            if (un.isEmpty() || pw.isEmpty() || fn.isEmpty() || ln.isEmpty() || em.isEmpty() || ph.isEmpty()) {
+                addStatus.setText("All fields are required, including a 10-digit phone number.");
+                return;
+            }
+            String emailErr = InputValidation.validateEmail(em);
+            if (emailErr != null) {
+                addStatus.setText(emailErr);
+                return;
+            }
+            String phoneErr = InputValidation.validatePhone(ph, true);
+            if (phoneErr != null) {
+                addStatus.setText(phoneErr);
                 return;
             }
 
